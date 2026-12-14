@@ -29,7 +29,7 @@ abstract final class BackgroundScheduler {
       _inactivityTaskUniqueName,
       _inactivityTaskName,
       frequency: const Duration(hours: 12),
-      existingWorkPolicy: ExistingWorkPolicy.keep,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   }
 

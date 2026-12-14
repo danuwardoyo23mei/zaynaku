@@ -30,7 +30,7 @@ dependencies:
   # Actionable notifications & background tasks
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.0
-  workmanager: ^0.5.2
+  workmanager: ^0.10.10
 
   # Formatting, IDs, & PDF export
   intl: ^0.20.3

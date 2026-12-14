@@ -121,6 +121,7 @@ class _HouseholdSettingsSheetState
                                 await Clipboard.setData(
                                   ClipboardData(text: household.inviteCode),
                                 );
+                                if (!mounted) return;
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
@@ -271,7 +272,8 @@ class _HouseholdSettingsSheetState
                                   displayName: _displayNameCtrl.text,
                                 );
                                 ref.invalidate(activeHouseholdIdProvider);
-                                if (mounted) Navigator.of(context).pop();
+                                if (!mounted) return;
+                                Navigator.of(this.context).pop();
                               }),
                       child: const Text('Gabung'),
                     ),
