@@ -257,23 +257,29 @@ alter table public.achievements enable row level security;
 alter table public.applied_mutations enable row level security;
 
 -- Households policies
+drop policy if exists "households_select_member" on public.households;
 create policy "households_select_member" on public.households
   for select using (created_by = auth.uid() or public.is_household_member(id));
 
+drop policy if exists "households_insert_authenticated" on public.households;
 create policy "households_insert_authenticated" on public.households
   for insert with check (auth.uid() is not null and (created_by is null or created_by = auth.uid()));
 
+drop policy if exists "households_update_member" on public.households;
 create policy "households_update_member" on public.households
   for update using (public.is_household_member(id))
   with check (public.is_household_member(id));
 
 -- Household members policies
+drop policy if exists "members_select_same_household" on public.household_members;
 create policy "members_select_same_household" on public.household_members
   for select using (public.is_household_member(household_id));
 
+drop policy if exists "members_insert_self" on public.household_members;
 create policy "members_insert_self" on public.household_members
   for insert with check (auth.uid() = user_id);
 
+drop policy if exists "members_update_self_or_owner" on public.household_members;
 create policy "members_update_self_or_owner" on public.household_members
   for update using (
     auth.uid() = user_id or exists (
@@ -375,16 +381,43 @@ end;
 $$;
 
 -- ============================================================================
--- 9. ENABLE REALTIME PUBLICATION
+-- 8b. ROLE GRANTS FOR AUTHENTICATED USERS (RLS still enforces household scope)
 -- ============================================================================
 
-alter publication supabase_realtime add table
-  public.households,
-  public.household_members,
-  public.income_sources,
-  public.income_entries,
-  public.budget_categories,
-  public.bill_templates,
-  public.bill_instances,
-  public.transactions,
-  public.achievements;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on function public.is_household_member(uuid) to authenticated;
+grant execute on function public.create_household_with_owner(text, text, int) to authenticated;
+grant execute on function public.join_household_by_invite_code(text, text) to authenticated;
+
+-- ============================================================================
+-- 9. ENABLE REALTIME PUBLICATION (Idempotent)
+-- ============================================================================
+
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array[
+    'households',
+    'household_members',
+    'income_sources',
+    'income_entries',
+    'budget_categories',
+    'bill_templates',
+    'bill_instances',
+    'transactions',
+    'achievements'
+  ] loop
+    if not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = tbl
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I;', tbl);
+    end if;
+  end loop;
+end;
+$$;

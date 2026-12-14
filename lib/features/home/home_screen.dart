@@ -92,6 +92,20 @@ class HomeScreen extends ConsumerWidget {
           SyncStatusChip(
             state: syncState,
             pendingCount: pendingCount,
+            onTap: () async {
+              final sync = ref.read(syncServiceProvider);
+              await sync.flushOutbox();
+              if (!context.mounted) return;
+              final err = sync.lastErrorMessage;
+              final msg = err != null
+                  ? 'Sinkronisasi tertunda: $err'
+                  : (sync.isOnline
+                      ? 'Sinkronisasi cloud diperiksa.'
+                      : 'Perangkat sedang offline.');
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(msg)),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.trending_up_rounded),

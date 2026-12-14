@@ -218,7 +218,25 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
       await setMeta(metaActiveHouseholdId, newHouseholdId);
       await setMeta(metaLocalUserId, cloudUserId);
 
-      // Enqueue migrated categories, incomes, bills, and transactions so cloud catches up.
+      // Enqueue parent tables first, then child tables so foreign keys resolve cleanly.
+      final accounts = await (select(fundingAccounts)
+            ..where((t) => t.householdId.equals(newHouseholdId)))
+          .get();
+      for (final a in accounts) {
+        await _enqueue('funding_accounts', a.id, {
+          'id': a.id,
+          'household_id': newHouseholdId,
+          'name': a.name,
+          'account_type': a.accountType,
+          'purpose': a.purpose,
+          'balance': a.balance,
+          'icon_key': a.iconKey,
+          'sort_order': a.sortOrder,
+          'is_active': a.isActive,
+          'updated_at': now.toIso8601String(),
+        });
+      }
+
       final cats = await (select(budgetCategories)
             ..where((t) => t.householdId.equals(newHouseholdId)))
           .get();
@@ -229,9 +247,54 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'name': c.name,
           'priority': c.priority,
           'monthly_limit': c.monthlyLimit,
+          'category_kind': c.categoryKind,
           'icon_key': c.iconKey,
           'sort_order': c.sortOrder,
           'is_active': c.isActive,
+          'updated_at': now.toIso8601String(),
+        });
+      }
+
+      final tpls = await (select(billTemplates)
+            ..where((t) => t.householdId.equals(newHouseholdId)))
+          .get();
+      for (final b in tpls) {
+        await _enqueue('bill_templates', b.id, {
+          'id': b.id,
+          'household_id': newHouseholdId,
+          'category_id': b.categoryId,
+          'title': b.title,
+          'estimated_amount': b.estimatedAmount,
+          'bill_kind': b.billKind,
+          'total_payoff_amount': b.totalPayoffAmount,
+          'paid_total_amount': b.paidTotalAmount,
+          'schedule_type': b.scheduleType,
+          'due_day': b.dueDay,
+          'due_weekday': b.dueWeekday,
+          'due_date': b.dueDate?.toIso8601String(),
+          'reminder_hour': b.reminderHour,
+          'reminder_minute': b.reminderMinute,
+          'is_active': b.isActive,
+          'updated_at': now.toIso8601String(),
+        });
+      }
+
+      final bills = await (select(billInstances)
+            ..where((t) => t.householdId.equals(newHouseholdId)))
+          .get();
+      for (final bi in bills) {
+        await _enqueue('bill_instances', bi.id, {
+          'id': bi.id,
+          'household_id': newHouseholdId,
+          'template_id': bi.templateId,
+          'category_id': bi.categoryId,
+          'title': bi.title,
+          'estimated_amount': bi.estimatedAmount,
+          'period_key': bi.periodKey,
+          'due_at': bi.dueAt.toIso8601String(),
+          'status': bi.status,
+          'snoozed_until': bi.snoozedUntil?.toIso8601String(),
+          'paid_transaction_id': bi.paidTransactionId,
           'updated_at': now.toIso8601String(),
         });
       }
@@ -244,6 +307,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'id': e.id,
           'household_id': newHouseholdId,
           'source_id': e.sourceId,
+          'account_id': e.accountId,
           'title': e.title,
           'income_type': e.incomeType,
           'period_month': e.periodMonth,
@@ -262,12 +326,32 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'id': tx.id,
           'household_id': newHouseholdId,
           'category_id': tx.categoryId,
+          'account_id': tx.accountId,
+          'to_account_id': tx.toAccountId,
           'bill_instance_id': tx.billInstanceId,
           'tx_type': tx.txType,
           'amount': tx.amount,
           'note': tx.note,
           'occurred_at': tx.occurredAt.toIso8601String(),
           'mutation_id': tx.mutationId ?? _uuid.v4(),
+          'updated_at': now.toIso8601String(),
+        });
+      }
+
+      final assets = await (select(assetHoldings)
+            ..where((t) => t.householdId.equals(newHouseholdId)))
+          .get();
+      for (final asset in assets) {
+        await _enqueue('asset_holdings', asset.id, {
+          'id': asset.id,
+          'household_id': newHouseholdId,
+          'name': asset.name,
+          'asset_type': asset.assetType,
+          'quantity_label': asset.quantityLabel,
+          'cost_basis': asset.costBasis,
+          'current_value': asset.currentValue,
+          'notes': asset.notes,
+          'is_active': asset.isActive,
           'updated_at': now.toIso8601String(),
         });
       }

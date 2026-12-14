@@ -52,4 +52,18 @@ create policy "funding_accounts_member_all" on public.funding_accounts
   for all using (public.is_household_member(household_id))
   with check (public.is_household_member(household_id));
 
-alter publication supabase_realtime add table public.funding_accounts;
+grant select, insert, update, delete on public.funding_accounts to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'funding_accounts'
+  ) then
+    alter publication supabase_realtime add table public.funding_accounts;
+  end if;
+end;
+$$;

@@ -31,4 +31,18 @@ create policy "asset_holdings_member_all" on public.asset_holdings
   for all using (public.is_household_member(household_id))
   with check (public.is_household_member(household_id));
 
-alter publication supabase_realtime add table public.asset_holdings;
+grant select, insert, update, delete on public.asset_holdings to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'asset_holdings'
+  ) then
+    alter publication supabase_realtime add table public.asset_holdings;
+  end if;
+end;
+$$;

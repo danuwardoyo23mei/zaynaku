@@ -26,9 +26,11 @@ class SyncService {
   RealtimeChannel? _realtimeChannel;
   bool _isFlushing = false;
   bool _isOnline = true;
+  String? _lastErrorMessage;
 
   Stream<SyncEnginePhase> get phaseStream => _phaseController.stream;
   bool get isOnline => _isOnline;
+  String? get lastErrorMessage => _lastErrorMessage;
 
   Future<void> start(String householdId) async {
     final initialResults = await _connectivity.checkConnectivity();
@@ -155,6 +157,7 @@ class SyncService {
     if (_supabase.auth.currentUser == null) return;
 
     _isFlushing = true;
+    _lastErrorMessage = null;
     _emitPhase(SyncEnginePhase.syncing);
 
     try {
@@ -166,7 +169,8 @@ class SyncService {
           try {
             await _pushMutation(item);
             await db.financeDao.markOutboxItemSynced(item.localSeq);
-          } catch (_) {
+          } catch (e) {
+            _lastErrorMessage = e.toString();
             await db.financeDao.incrementOutboxRetry(item.localSeq);
             return;
           }

@@ -122,6 +122,22 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                     ),
                   );
                 },
+                onUseSavingFund: (cat) {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => QuickInputSheet(
+                      initialTxType: 'EXPENSE',
+                      initialCategoryId: cat.id,
+                      initialNote: 'Pakai ${cat.name}',
+                    ),
+                  );
+                },
               ),
             ),
           ] else if (_sectionIndex == 1) ...[
@@ -784,11 +800,13 @@ class _PriorityBudgetList extends StatelessWidget {
     required this.items,
     required this.onEditCategory,
     required this.onDepositSavingFund,
+    required this.onUseSavingFund,
   });
 
   final List<CategorySpendingView> items;
   final ValueChanged<BudgetCategory>? onEditCategory;
   final ValueChanged<BudgetCategory> onDepositSavingFund;
+  final ValueChanged<BudgetCategory> onUseSavingFund;
 
   @override
   Widget build(BuildContext context) {
@@ -881,17 +899,6 @@ class _PriorityBudgetList extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (item.category.categoryKind == 'SAVING_FUND')
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                              onPressed: () =>
-                                  onDepositSavingFund(item.category),
-                              child: const Text('+ Setor'),
-                            ),
                           Row(
                             children: [
                               MoneyText(
@@ -914,6 +921,34 @@ class _PriorityBudgetList extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (item.category.categoryKind == 'SAVING_FUND') ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              onPressed: () =>
+                                  onDepositSavingFund(item.category),
+                              child: const Text('+ Setor'),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: AppColors.overTerracotta,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              onPressed: () => onUseSavingFund(item.category),
+                              child: const Text('- Pakai'),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       BudgetProgressBar(
                         spent: item.spent,

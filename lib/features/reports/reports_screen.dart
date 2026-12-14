@@ -631,6 +631,30 @@ class _SavingFundTile extends StatelessWidget {
                 },
                 child: const Text('+ Setor'),
               ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppColors.overTerracotta,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => QuickInputSheet(
+                      initialTxType: 'EXPENSE',
+                      initialCategoryId: fund.category.id,
+                      initialNote: 'Pakai ${fund.category.name}',
+                    ),
+                  );
+                },
+                child: const Text('- Pakai'),
+              ),
             ],
           ),
           const SizedBox(height: 6),
