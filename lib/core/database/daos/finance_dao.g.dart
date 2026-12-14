@@ -4,10 +4,13 @@ part of 'finance_dao.dart';
 
 // ignore_for_file: type=lint
 mixin _$FinanceDaoMixin on DatabaseAccessor<AppDatabase> {
+  $FundingAccountsTable get fundingAccounts => attachedDatabase.fundingAccounts;
+  $AssetHoldingsTable get assetHoldings => attachedDatabase.assetHoldings;
   $IncomeSourcesTable get incomeSources => attachedDatabase.incomeSources;
   $IncomeEntriesTable get incomeEntries => attachedDatabase.incomeEntries;
   $BudgetCategoriesTable get budgetCategories =>
       attachedDatabase.budgetCategories;
+  $BillTemplatesTable get billTemplates => attachedDatabase.billTemplates;
   $TransactionsTable get transactions => attachedDatabase.transactions;
   $BillInstancesTable get billInstances => attachedDatabase.billInstances;
   $LocalMetaTable get localMeta => attachedDatabase.localMeta;
@@ -18,6 +21,11 @@ mixin _$FinanceDaoMixin on DatabaseAccessor<AppDatabase> {
 class FinanceDaoManager {
   final _$FinanceDaoMixin _db;
   FinanceDaoManager(this._db);
+  $$FundingAccountsTableTableManager get fundingAccounts =>
+      $$FundingAccountsTableTableManager(
+          _db.attachedDatabase, _db.fundingAccounts);
+  $$AssetHoldingsTableTableManager get assetHoldings =>
+      $$AssetHoldingsTableTableManager(_db.attachedDatabase, _db.assetHoldings);
   $$IncomeSourcesTableTableManager get incomeSources =>
       $$IncomeSourcesTableTableManager(_db.attachedDatabase, _db.incomeSources);
   $$IncomeEntriesTableTableManager get incomeEntries =>
@@ -25,6 +33,8 @@ class FinanceDaoManager {
   $$BudgetCategoriesTableTableManager get budgetCategories =>
       $$BudgetCategoriesTableTableManager(
           _db.attachedDatabase, _db.budgetCategories);
+  $$BillTemplatesTableTableManager get billTemplates =>
+      $$BillTemplatesTableTableManager(_db.attachedDatabase, _db.billTemplates);
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db.attachedDatabase, _db.transactions);
   $$BillInstancesTableTableManager get billInstances =>

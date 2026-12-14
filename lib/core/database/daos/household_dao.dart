@@ -9,6 +9,8 @@ part 'household_dao.g.dart';
   tables: [
     Households,
     HouseholdMembers,
+    FundingAccounts,
+    AssetHoldings,
     IncomeSources,
     IncomeEntries,
     BudgetCategories,
@@ -34,6 +36,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
   static const String metaLastSadNotifAt = 'last_sad_notif_at';
   static const String metaQuietStartMinutes = 'quiet_start_minutes';
   static const String metaQuietEndMinutes = 'quiet_end_minutes';
+  static const String metaDefaultAccountsSeeded = 'default_funding_accounts_seeded';
 
   Future<String?> getMeta(String key) async {
     final row = await (select(localMeta)..where((t) => t.key.equals(key)))
@@ -65,6 +68,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
             ..where((h) => h.id.equals(existingId)))
           .getSingleOrNull();
       if (household != null) {
+        await _ensureDefaultFundingAccountsIfNeeded(existingId);
         return existingId;
       }
     }
@@ -102,9 +106,36 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
       );
 
       await _seedDefaultCategories(householdId, now);
+      await _seedDefaultFundingAccounts(householdId, now);
+      await setMeta(metaDefaultAccountsSeeded, 'true');
     });
 
     return householdId;
+  }
+
+  Future<void> _ensureDefaultFundingAccountsIfNeeded(String householdId) async {
+    final seeded = await getMeta(metaDefaultAccountsSeeded);
+    if (seeded == 'true') return;
+
+    final existing = await (select(fundingAccounts)
+          ..where((t) => t.householdId.equals(householdId) & t.deletedAt.isNull()))
+        .get();
+    final now = DateTime.now().toUtc();
+    await transaction(() async {
+      if (existing.isEmpty) {
+        await _seedDefaultFundingAccounts(householdId, now);
+      }
+      // Also upgrade default seeded saving-style categories if present
+      await (update(budgetCategories)
+            ..where(
+              (c) =>
+                  c.householdId.equals(householdId) &
+                  (c.iconKey.equals('savings') | c.iconKey.equals('school')),
+            ))
+          .write(const BudgetCategoriesCompanion(categoryKind: Value('SAVING_FUND')));
+
+      await setMeta(metaDefaultAccountsSeeded, 'true');
+    });
   }
 
   Stream<Household?> watchActiveHousehold(String householdId) {
@@ -155,6 +186,12 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
         ),
       );
 
+      await (update(fundingAccounts)
+            ..where((t) => t.householdId.equals(oldHouseholdId)))
+          .write(FundingAccountsCompanion(householdId: Value(newHouseholdId)));
+      await (update(assetHoldings)
+            ..where((t) => t.householdId.equals(oldHouseholdId)))
+          .write(AssetHoldingsCompanion(householdId: Value(newHouseholdId)));
       await (update(budgetCategories)
             ..where((t) => t.householdId.equals(oldHouseholdId)))
           .write(BudgetCategoriesCompanion(householdId: Value(newHouseholdId)));
@@ -295,16 +332,17 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
   }
 
   Future<void> _seedDefaultCategories(String householdId, DateTime now) async {
-    final defaults = <(String name, int priority, int limit, String icon, int order)>[
-      ('Belanja Dapur & Pokok', 1, 2000000, 'shopping_basket', 1),
-      ('Listrik, Air & Internet', 1, 750000, 'bolt', 2),
-      ('Cicilan / Tempat Tinggal', 1, 1500000, 'home', 3),
-      ('Transportasi Harian', 1, 500000, 'directions_car', 4),
-      ('Dana Darurat & Tabungan', 2, 1000000, 'savings', 5),
-      ('Kesehatan & Obat', 2, 350000, 'medical_services', 6),
-      ('Pendidikan / Anak', 2, 500000, 'school', 7),
-      ('Jajan, Kopi & Hiburan', 3, 400000, 'local_cafe', 8),
-      ('Wishlist & Lainnya', 3, 250000, 'card_giftcard', 9),
+    final defaults =
+        <(String name, int priority, int limit, String kind, String icon, int order)>[
+      ('Belanja Dapur & Pokok', 1, 2000000, 'EXPENSE', 'shopping_basket', 1),
+      ('Listrik, Air & Internet', 1, 750000, 'EXPENSE', 'bolt', 2),
+      ('Cicilan / Tempat Tinggal', 1, 1500000, 'EXPENSE', 'home', 3),
+      ('Transportasi Harian', 1, 500000, 'EXPENSE', 'directions_car', 4),
+      ('Dana Darurat & Tabungan', 2, 1000000, 'SAVING_FUND', 'savings', 5),
+      ('Kesehatan & Obat', 2, 350000, 'EXPENSE', 'medical_services', 6),
+      ('Pendidikan / Anak', 2, 500000, 'SAVING_FUND', 'school', 7),
+      ('Jajan, Kopi & Hiburan', 3, 400000, 'EXPENSE', 'local_cafe', 8),
+      ('Wishlist & Lainnya', 3, 250000, 'EXPENSE', 'card_giftcard', 9),
     ];
 
     for (final item in defaults) {
@@ -316,8 +354,39 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           name: item.$1,
           priority: item.$2,
           monthlyLimit: Value(item.$3),
-          iconKey: Value(item.$4),
-          sortOrder: Value(item.$5),
+          categoryKind: Value(item.$4),
+          iconKey: Value(item.$5),
+          sortOrder: Value(item.$6),
+          isActive: const Value(true),
+          createdAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
+  Future<void> _seedDefaultFundingAccounts(
+    String householdId,
+    DateTime now,
+  ) async {
+    final accounts =
+        <(String name, String type, String purpose, String icon, int order)>[
+      ('Dompet Tunai', 'CASH', 'Belanja harian & keperluan mendadak', 'payments', 1),
+      ('Rekening Bank', 'BANK', 'Gaji, tagihan rutin & tabungan', 'account_balance', 2),
+      ('E-Wallet', 'EWALLET', 'Transportasi, jajan & belanja online', 'smartphone', 3),
+    ];
+
+    for (final acc in accounts) {
+      await into(fundingAccounts).insert(
+        FundingAccountsCompanion.insert(
+          id: _uuid.v4(),
+          householdId: householdId,
+          name: acc.$1,
+          accountType: Value(acc.$2),
+          purpose: Value(acc.$3),
+          balance: const Value(0),
+          iconKey: Value(acc.$4),
+          sortOrder: Value(acc.$5),
           isActive: const Value(true),
           createdAt: Value(now),
           updatedAt: Value(now),

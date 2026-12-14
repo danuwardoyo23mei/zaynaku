@@ -99,6 +99,22 @@ class SyncService {
           );
     }
 
+    final accounts = await client
+        .from('funding_accounts')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in accounts) {
+      await _mergeRemoteFundingAccount(r);
+    }
+
+    final assets = await client
+        .from('asset_holdings')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in assets) {
+      await _mergeRemoteAssetHolding(r);
+    }
+
     final cats = await client
         .from('budget_categories')
         .select()
@@ -200,6 +216,10 @@ class SyncService {
     if (record.isEmpty) return;
 
     switch (payload.table) {
+      case 'funding_accounts':
+        await _mergeRemoteFundingAccount(record);
+      case 'asset_holdings':
+        await _mergeRemoteAssetHolding(record);
       case 'transactions':
         await _mergeRemoteTransaction(record);
       case 'budget_categories':
@@ -209,6 +229,82 @@ class SyncService {
       case 'bill_instances':
         await _mergeRemoteBillInstance(record);
     }
+  }
+
+  Future<void> _mergeRemoteFundingAccount(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.fundingAccounts)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.fundingAccounts).insertOnConflictUpdate(
+          FundingAccountsCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            name: r['name'] as String,
+            accountType: Value((r['account_type'] as String?) ?? 'CASH'),
+            purpose: Value((r['purpose'] as String?) ?? ''),
+            balance: Value((r['balance'] as num?)?.toInt() ?? 0),
+            iconKey: Value((r['icon_key'] as String?) ?? 'wallet'),
+            sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+            isActive: Value((r['is_active'] as bool?) ?? true),
+            updatedAt: Value(remoteUpdated),
+            deletedAt: Value(
+              r['deleted_at'] != null
+                  ? DateTime.parse(r['deleted_at'] as String).toUtc()
+                  : null,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _mergeRemoteAssetHolding(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.assetHoldings)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.assetHoldings).insertOnConflictUpdate(
+          AssetHoldingsCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            name: r['name'] as String,
+            assetType: Value((r['asset_type'] as String?) ?? 'GOLD'),
+            quantityLabel: Value((r['quantity_label'] as String?) ?? ''),
+            costBasis: Value((r['cost_basis'] as num?)?.toInt() ?? 0),
+            currentValue: Value((r['current_value'] as num?)?.toInt() ?? 0),
+            notes: Value((r['notes'] as String?) ?? ''),
+            isActive: Value((r['is_active'] as bool?) ?? true),
+            updatedAt: Value(remoteUpdated),
+            deletedAt: Value(
+              r['deleted_at'] != null
+                  ? DateTime.parse(r['deleted_at'] as String).toUtc()
+                  : null,
+            ),
+          ),
+        );
   }
 
   Future<void> _mergeRemoteTransaction(Map<String, dynamic> r) async {
@@ -233,6 +329,8 @@ class SyncService {
             id: id,
             householdId: r['household_id'] as String,
             categoryId: Value(r['category_id'] as String?),
+            accountId: Value(r['account_id'] as String?),
+            toAccountId: Value(r['to_account_id'] as String?),
             billInstanceId: Value(r['bill_instance_id'] as String?),
             txType: Value((r['tx_type'] as String?) ?? 'EXPENSE'),
             amount: (r['amount'] as num).toInt(),
@@ -274,6 +372,7 @@ class SyncService {
             name: r['name'] as String,
             priority: (r['priority'] as num).toInt(),
             monthlyLimit: Value((r['monthly_limit'] as num).toInt()),
+            categoryKind: Value((r['category_kind'] as String?) ?? 'EXPENSE'),
             iconKey: Value((r['icon_key'] as String?) ?? 'wallet'),
             sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
             isActive: Value((r['is_active'] as bool?) ?? true),
@@ -309,6 +408,7 @@ class SyncService {
             id: id,
             householdId: r['household_id'] as String,
             sourceId: Value(r['source_id'] as String?),
+            accountId: Value(r['account_id'] as String?),
             title: r['title'] as String,
             incomeType: r['income_type'] as String,
             periodMonth: r['period_month'] as String,

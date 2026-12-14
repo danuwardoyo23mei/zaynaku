@@ -2,12 +2,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/achievements/domain/achievement_calculator.dart';
+import '../../features/assets/domain/net_worth_calculator.dart';
 import '../../features/auth_household/household_collab_service.dart';
 import '../../features/budget/domain/waterfall_calculator.dart';
 import '../../features/reports/domain/monthly_report_calculator.dart';
 import '../config/app_env.dart';
 import '../database/app_database.dart';
 import '../database/daos/achievement_dao.dart';
+import '../database/daos/bill_dao.dart';
 import '../database/daos/finance_dao.dart';
 import '../notifications/notification_service.dart';
 import '../sync/sync_service.dart';
@@ -80,6 +82,35 @@ final currentPeriodMonthProvider = StateProvider<String>((ref) {
   );
 });
 
+final fundingAccountsProvider = StreamProvider<List<FundingAccount>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchFundingAccounts(householdId);
+});
+
+final assetHoldingsProvider = StreamProvider<List<AssetHolding>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchAssetHoldings(householdId);
+});
+
+final netWorthSummaryProvider = Provider<NetWorthSummary>((ref) {
+  final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
+  final assets = ref.watch(assetHoldingsProvider).valueOrNull ?? const [];
+  final bills = ref.watch(billsWithTemplatesProvider).valueOrNull ?? const [];
+  return NetWorthCalculator.compute(
+    accounts: accounts,
+    assets: assets,
+    bills: bills,
+  );
+});
+
 final incomeEntriesProvider = StreamProvider<List<IncomeEntry>>((ref) {
   final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
   if (householdId == null) return const Stream.empty();
@@ -106,6 +137,22 @@ final categorySpendingProvider = StreamProvider<List<CategorySpendingView>>((ref
       );
 });
 
+final savingFundsProvider = StreamProvider<List<SavingFundView>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  final household = ref.watch(activeHouseholdProvider).valueOrNull;
+  final periodMonth = ref.watch(currentPeriodMonthProvider);
+  final (start, endExclusive) = PeriodHelper.periodRange(
+    periodMonth,
+    monthStartDay: household?.monthStartDay ?? 1,
+  );
+  return ref.watch(appDatabaseProvider).financeDao.watchSavingFundsLive(
+        householdId: householdId,
+        periodStart: start,
+        periodEndExclusive: endExclusive,
+      );
+});
+
 final recentTransactionsProvider =
     StreamProvider<List<TransactionWithCategory>>((ref) {
   final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
@@ -114,6 +161,16 @@ final recentTransactionsProvider =
       .watch(appDatabaseProvider)
       .financeDao
       .watchRecentTransactions(householdId: householdId);
+});
+
+final allTransactionsProvider =
+    StreamProvider<List<TransactionWithCategory>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchAllTransactions(householdId: householdId);
 });
 
 final billTemplatesProvider = StreamProvider<List<BillTemplate>>((ref) {
@@ -138,6 +195,16 @@ final billInstancesProvider = StreamProvider<List<BillInstance>>((ref) {
     );
     return list;
   });
+});
+
+final billsWithTemplatesProvider =
+    StreamProvider<List<BillInstanceWithTemplate>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  return ref
+      .watch(appDatabaseProvider)
+      .billDao
+      .watchBillsWithTemplates(householdId);
 });
 
 final unpaidBillsProvider = StreamProvider<List<BillInstance>>((ref) {
@@ -176,12 +243,14 @@ final monthlyReportProvider = Provider<MonthlyReportData>((ref) {
   final categories =
       ref.watch(categorySpendingProvider).valueOrNull ?? const [];
   final unpaidBills = ref.watch(unpaidBillsProvider).valueOrNull ?? const [];
+  final savingFunds = ref.watch(savingFundsProvider).valueOrNull ?? const [];
 
   return MonthlyReportCalculator.build(
     periodMonth: periodMonth,
     incomes: incomes,
     categories: categories,
     unpaidBills: unpaidBills,
+    savingFunds: savingFunds,
   );
 });
 

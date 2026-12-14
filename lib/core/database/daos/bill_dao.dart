@@ -6,6 +6,33 @@ import '../app_database.dart';
 
 part 'bill_dao.g.dart';
 
+class BillInstanceWithTemplate {
+  const BillInstanceWithTemplate({
+    required this.instance,
+    this.template,
+  });
+
+  final BillInstance instance;
+  final BillTemplate? template;
+
+  bool get isInstallment => template?.billKind == 'INSTALLMENT';
+  int? get totalPayoffAmount => template?.totalPayoffAmount;
+  int get paidTotalAmount => template?.paidTotalAmount ?? 0;
+
+  int get remainingToPayoff {
+    final target = totalPayoffAmount;
+    if (target == null || target <= 0) return 0;
+    final diff = target - paidTotalAmount;
+    return diff > 0 ? diff : 0;
+  }
+
+  bool get isFullyPaidOff =>
+      isInstallment &&
+      totalPayoffAmount != null &&
+      totalPayoffAmount! > 0 &&
+      paidTotalAmount >= totalPayoffAmount!;
+}
+
 @DriftAccessor(
   tables: [
     BillTemplates,
@@ -39,6 +66,33 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
           )
           ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]))
         .watch();
+  }
+
+  Stream<List<BillInstanceWithTemplate>> watchBillsWithTemplates(
+    String householdId,
+  ) {
+    final query = (select(billInstances)
+          ..where(
+            (t) => t.householdId.equals(householdId) & t.deletedAt.isNull(),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.dueAt)]))
+        .join([
+      leftOuterJoin(
+        billTemplates,
+        billTemplates.id.equalsExp(billInstances.templateId),
+      ),
+    ]);
+
+    return query.watch().map(
+          (rows) => rows
+              .map(
+                (row) => BillInstanceWithTemplate(
+                  instance: row.readTable(billInstances),
+                  template: row.readTableOrNull(billTemplates),
+                ),
+              )
+              .toList(),
+        );
   }
 
   /// Returns bills marked `UNPAID_PENDING` or past-due and not yet `PAID`.
@@ -76,6 +130,9 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
     required String title,
     required int estimatedAmount,
     required String scheduleType, // ONCE | WEEKLY | MONTHLY
+    String billKind = 'REGULAR', // REGULAR | INSTALLMENT
+    int? totalPayoffAmount,
+    int initialPaidAmount = 0,
     String? categoryId,
     int? dueDay,
     int? dueWeekday,
@@ -112,6 +169,9 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
           categoryId: Value(categoryId),
           title: title.trim(),
           estimatedAmount: Value(estimatedAmount),
+          billKind: Value(billKind),
+          totalPayoffAmount: Value(totalPayoffAmount),
+          paidTotalAmount: Value(initialPaidAmount),
           scheduleType: scheduleType,
           dueDay: Value(dueDay),
           dueWeekday: Value(dueWeekday),
@@ -168,6 +228,9 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
           'category_id': categoryId,
           'title': title.trim(),
           'estimated_amount': estimatedAmount,
+          'bill_kind': billKind,
+          'total_payoff_amount': totalPayoffAmount,
+          'paid_total_amount': initialPaidAmount,
           'schedule_type': scheduleType,
           'due_day': dueDay,
           'due_weekday': dueWeekday,
@@ -268,7 +331,8 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
     return updated;
   }
 
-  /// Generates the next recurring BillInstance when a WEEKLY/MONTHLY bill is paid.
+  /// Generates the next recurring BillInstance when a WEEKLY/MONTHLY bill is paid,
+  /// unless it is an INSTALLMENT that has already reached its total payoff (Nominal Lunas).
   Future<BillInstance?> ensureNextRecurringInstance(String paidInstanceId) async {
     final paid = await getBillInstanceById(paidInstanceId);
     if (paid == null) return null;
@@ -277,6 +341,13 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
     if (template == null ||
         !template.isActive ||
         template.scheduleType == 'ONCE') {
+      return null;
+    }
+
+    if (template.billKind == 'INSTALLMENT' &&
+        template.totalPayoffAmount != null &&
+        template.totalPayoffAmount! > 0 &&
+        template.paidTotalAmount >= template.totalPayoffAmount!) {
       return null;
     }
 

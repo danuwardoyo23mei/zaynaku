@@ -33,6 +33,45 @@ class HouseholdMembers extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+class FundingAccounts extends Table {
+  TextColumn get id => text()();
+  TextColumn get householdId => text()();
+  TextColumn get name => text()();
+  TextColumn get accountType =>
+      text().withDefault(const Constant('CASH'))(); // CASH | EWALLET | BANK
+  TextColumn get purpose => text().withDefault(const Constant(''))();
+  IntColumn get balance => integer().withDefault(const Constant(0))();
+  TextColumn get iconKey => text().withDefault(const Constant('wallet'))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class AssetHoldings extends Table {
+  TextColumn get id => text()();
+  TextColumn get householdId => text()();
+  TextColumn get name => text()();
+  TextColumn get assetType => text().withDefault(
+        const Constant('GOLD'),
+      )(); // GOLD | MUTUAL_FUND | DEPOSIT | STOCK | PROPERTY | OTHER
+  TextColumn get quantityLabel => text().withDefault(const Constant(''))();
+  IntColumn get costBasis => integer().withDefault(const Constant(0))();
+  IntColumn get currentValue => integer().withDefault(const Constant(0))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 class IncomeSources extends Table {
   TextColumn get id => text()();
   TextColumn get householdId => text()();
@@ -54,6 +93,7 @@ class IncomeEntries extends Table {
   TextColumn get id => text()();
   TextColumn get householdId => text()();
   TextColumn get sourceId => text().nullable()();
+  TextColumn get accountId => text().nullable()();
   TextColumn get title => text()();
   TextColumn get incomeType => text()(); // FIXED | VARIABLE
   TextColumn get periodMonth => text()(); // YYYY-MM
@@ -75,6 +115,8 @@ class BudgetCategories extends Table {
   TextColumn get name => text()();
   IntColumn get priority => integer()(); // 1, 2, 3
   IntColumn get monthlyLimit => integer().withDefault(const Constant(0))();
+  TextColumn get categoryKind =>
+      text().withDefault(const Constant('EXPENSE'))(); // EXPENSE | SAVING_FUND
   TextColumn get iconKey => text().withDefault(const Constant('wallet'))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -92,6 +134,10 @@ class BillTemplates extends Table {
   TextColumn get categoryId => text().nullable()();
   TextColumn get title => text()();
   IntColumn get estimatedAmount => integer().withDefault(const Constant(0))();
+  TextColumn get billKind =>
+      text().withDefault(const Constant('REGULAR'))(); // REGULAR | INSTALLMENT
+  IntColumn get totalPayoffAmount => integer().nullable()();
+  IntColumn get paidTotalAmount => integer().withDefault(const Constant(0))();
   TextColumn get scheduleType => text()(); // ONCE | WEEKLY | MONTHLY
   IntColumn get dueDay => integer().nullable()();
   IntColumn get dueWeekday => integer().nullable()();
@@ -134,10 +180,14 @@ class Transactions extends Table {
   TextColumn get id => text()();
   TextColumn get householdId => text()();
   TextColumn get categoryId => text().nullable()();
+  TextColumn get accountId => text().nullable()();
+  TextColumn get toAccountId => text().nullable()();
   TextColumn get billInstanceId => text().nullable()();
-  TextColumn get txType => text().withDefault(const Constant('EXPENSE'))();
+  TextColumn get txType =>
+      text().withDefault(const Constant('EXPENSE'))(); // EXPENSE | INCOME | TRANSFER | SAVING_IN
   IntColumn get amount => integer()();
   TextColumn get note => text().withDefault(const Constant(''))();
+  TextColumn get receiptPath => text().nullable()();
   DateTimeColumn get occurredAt => dateTime()();
   TextColumn get mutationId => text().nullable()();
   TextColumn get createdBy => text().nullable()();
@@ -190,6 +240,8 @@ class LocalMeta extends Table {
   tables: [
     Households,
     HouseholdMembers,
+    FundingAccounts,
+    AssetHoldings,
     IncomeSources,
     IncomeEntries,
     BudgetCategories,
@@ -211,7 +263,30 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(fundingAccounts);
+            await m.addColumn(incomeEntries, incomeEntries.accountId);
+            await m.addColumn(budgetCategories, budgetCategories.categoryKind);
+            await m.addColumn(billTemplates, billTemplates.billKind);
+            await m.addColumn(billTemplates, billTemplates.totalPayoffAmount);
+            await m.addColumn(billTemplates, billTemplates.paidTotalAmount);
+            await m.addColumn(transactions, transactions.accountId);
+            await m.addColumn(transactions, transactions.toAccountId);
+            await m.addColumn(transactions, transactions.receiptPath);
+          }
+          if (from < 3) {
+            await m.createTable(assetHoldings);
+          }
+        },
+      );
 
   static QueryExecutor _openConnection() {
     return driftDatabase(

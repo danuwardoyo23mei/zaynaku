@@ -17,21 +17,46 @@ class CategorySpendingView {
   final int spent;
 }
 
+class SavingFundView {
+  const SavingFundView({
+    required this.category,
+    required this.totalCollected,
+    required this.totalSpent,
+    required this.periodCollected,
+    required this.periodSpent,
+  });
+
+  final BudgetCategory category;
+  final int totalCollected;
+  final int totalSpent;
+  final int periodCollected;
+  final int periodSpent;
+
+  int get availableBalance => totalCollected - totalSpent;
+}
+
 class TransactionWithCategory {
   const TransactionWithCategory({
     required this.transaction,
     this.category,
+    this.account,
+    this.toAccount,
   });
 
   final Transaction transaction;
   final BudgetCategory? category;
+  final FundingAccount? account;
+  final FundingAccount? toAccount;
 }
 
 @DriftAccessor(
   tables: [
+    FundingAccounts,
+    AssetHoldings,
     IncomeSources,
     IncomeEntries,
     BudgetCategories,
+    BillTemplates,
     Transactions,
     BillInstances,
     LocalMeta,
@@ -42,6 +67,406 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   FinanceDao(super.db);
 
   static const _uuid = Uuid();
+
+  // =========================================================================
+  // FUNDING ACCOUNTS (Tunai, E-Wallet, Rekening - Adjustable)
+  // =========================================================================
+
+  Stream<List<FundingAccount>> watchFundingAccounts(String householdId) {
+    return (select(fundingAccounts)
+          ..where(
+            (t) =>
+                t.householdId.equals(householdId) &
+                t.isActive.equals(true) &
+                t.deletedAt.isNull(),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.sortOrder),
+            (t) => OrderingTerm.asc(t.name),
+          ]))
+        .watch();
+  }
+
+  Future<String> upsertFundingAccount({
+    String? id,
+    required String householdId,
+    required String name,
+    required String accountType, // CASH | EWALLET | BANK
+    String purpose = '',
+    int? balance,
+    String? iconKey,
+    int? sortOrder,
+  }) async {
+    final targetId = id ?? _uuid.v4();
+    final now = DateTime.now().toUtc();
+    final resolvedIcon = iconKey ??
+        switch (accountType) {
+          'BANK' => 'account_balance',
+          'EWALLET' => 'smartphone',
+          _ => 'payments',
+        };
+
+    await transaction(() async {
+      final existing = await (select(fundingAccounts)
+            ..where((t) => t.id.equals(targetId)))
+          .getSingleOrNull();
+
+      final nextBalance = balance ?? existing?.balance ?? 0;
+
+      if (existing == null) {
+        await into(fundingAccounts).insert(
+          FundingAccountsCompanion.insert(
+            id: targetId,
+            householdId: householdId,
+            name: name.trim(),
+            accountType: Value(accountType),
+            purpose: Value(purpose.trim()),
+            balance: Value(nextBalance),
+            iconKey: Value(resolvedIcon),
+            sortOrder: Value(sortOrder ?? 99),
+            isActive: const Value(true),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+      } else {
+        await (update(fundingAccounts)..where((t) => t.id.equals(targetId)))
+            .write(
+          FundingAccountsCompanion(
+            name: Value(name.trim()),
+            accountType: Value(accountType),
+            purpose: Value(purpose.trim()),
+            balance: Value(nextBalance),
+            iconKey: Value(resolvedIcon),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await _enqueueOutbox(
+        entityType: 'funding_accounts',
+        entityId: targetId,
+        operation: 'UPSERT',
+        payload: {
+          'id': targetId,
+          'household_id': householdId,
+          'name': name.trim(),
+          'account_type': accountType,
+          'purpose': purpose.trim(),
+          'balance': nextBalance,
+          'icon_key': resolvedIcon,
+          'is_active': true,
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
+
+    return targetId;
+  }
+
+  Future<void> deleteFundingAccount(String accountId) async {
+    final now = DateTime.now().toUtc();
+    await transaction(() async {
+      await (update(fundingAccounts)..where((t) => t.id.equals(accountId)))
+          .write(
+        FundingAccountsCompanion(
+          isActive: const Value(false),
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+      await _enqueueOutbox(
+        entityType: 'funding_accounts',
+        entityId: accountId,
+        operation: 'DELETE',
+        payload: {
+          'id': accountId,
+          'is_active': false,
+          'deleted_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
+  }
+
+  Future<void> _adjustAccountBalance(String? accountId, int delta, DateTime now) async {
+    if (accountId == null || accountId.isEmpty || delta == 0) return;
+    final acc = await (select(fundingAccounts)
+          ..where((t) => t.id.equals(accountId)))
+        .getSingleOrNull();
+    if (acc == null) return;
+    final nextBalance = acc.balance + delta;
+    await (update(fundingAccounts)..where((t) => t.id.equals(accountId))).write(
+      FundingAccountsCompanion(
+        balance: Value(nextBalance),
+        updatedAt: Value(now),
+      ),
+    );
+    await _enqueueOutbox(
+      entityType: 'funding_accounts',
+      entityId: acc.id,
+      operation: 'UPSERT',
+      payload: {
+        'id': acc.id,
+        'household_id': acc.householdId,
+        'name': acc.name,
+        'account_type': acc.accountType,
+        'purpose': acc.purpose,
+        'balance': nextBalance,
+        'icon_key': acc.iconKey,
+        'is_active': acc.isActive,
+        'updated_at': now.toIso8601String(),
+      },
+    );
+  }
+
+  // =========================================================================
+  // ASSET & INVESTMENT HOLDINGS (Pantau Aset & Kekayaan Bersih)
+  // =========================================================================
+
+  Stream<List<AssetHolding>> watchAssetHoldings(String householdId) {
+    return (select(assetHoldings)
+          ..where(
+            (t) =>
+                t.householdId.equals(householdId) &
+                t.isActive.equals(true) &
+                t.deletedAt.isNull(),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.currentValue),
+            (t) => OrderingTerm.asc(t.name),
+          ]))
+        .watch();
+  }
+
+  Future<String> upsertAssetHolding({
+    String? id,
+    required String householdId,
+    required String name,
+    required String assetType,
+    String quantityLabel = '',
+    required int costBasis,
+    required int currentValue,
+    String notes = '',
+  }) async {
+    final targetId = id ?? _uuid.v4();
+    final now = DateTime.now().toUtc();
+
+    await transaction(() async {
+      final existing = await (select(assetHoldings)
+            ..where((t) => t.id.equals(targetId)))
+          .getSingleOrNull();
+
+      if (existing == null) {
+        await into(assetHoldings).insert(
+          AssetHoldingsCompanion.insert(
+            id: targetId,
+            householdId: householdId,
+            name: name.trim(),
+            assetType: Value(assetType),
+            quantityLabel: Value(quantityLabel.trim()),
+            costBasis: Value(costBasis),
+            currentValue: Value(currentValue),
+            notes: Value(notes.trim()),
+            isActive: const Value(true),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+      } else {
+        await (update(assetHoldings)..where((t) => t.id.equals(targetId))).write(
+          AssetHoldingsCompanion(
+            name: Value(name.trim()),
+            assetType: Value(assetType),
+            quantityLabel: Value(quantityLabel.trim()),
+            costBasis: Value(costBasis),
+            currentValue: Value(currentValue),
+            notes: Value(notes.trim()),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await _enqueueOutbox(
+        entityType: 'asset_holdings',
+        entityId: targetId,
+        operation: 'UPSERT',
+        payload: {
+          'id': targetId,
+          'household_id': householdId,
+          'name': name.trim(),
+          'asset_type': assetType,
+          'quantity_label': quantityLabel.trim(),
+          'cost_basis': costBasis,
+          'current_value': currentValue,
+          'notes': notes.trim(),
+          'is_active': true,
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
+
+    return targetId;
+  }
+
+  /// Adds capital/top-up to an asset, optionally deducting from a FundingAccount
+  /// and logging an `INVEST_IN` transaction for auditability.
+  Future<void> addAssetContribution({
+    required String assetId,
+    required int amount,
+    String? sourceAccountId,
+    String? note,
+    String? createdBy,
+  }) async {
+    if (amount <= 0) return;
+    final asset = await (select(assetHoldings)
+          ..where((t) => t.id.equals(assetId)))
+        .getSingleOrNull();
+    if (asset == null) return;
+
+    final now = DateTime.now().toUtc();
+    final txId = _uuid.v4();
+    final mutationId = _uuid.v4();
+    final nextCost = asset.costBasis + amount;
+    final nextValue = asset.currentValue + amount;
+
+    await transaction(() async {
+      await (update(assetHoldings)..where((t) => t.id.equals(assetId))).write(
+        AssetHoldingsCompanion(
+          costBasis: Value(nextCost),
+          currentValue: Value(nextValue),
+          updatedAt: Value(now),
+        ),
+      );
+
+      if (sourceAccountId != null && sourceAccountId.isNotEmpty) {
+        await _adjustAccountBalance(sourceAccountId, -amount, now);
+      }
+
+      final txNote = (note != null && note.trim().isNotEmpty)
+          ? note.trim()
+          : 'Alokasi ${asset.name}';
+
+      await into(transactions).insert(
+        TransactionsCompanion.insert(
+          id: txId,
+          householdId: asset.householdId,
+          accountId: Value(sourceAccountId),
+          txType: const Value('INVEST_IN'),
+          amount: amount,
+          note: Value(txNote),
+          occurredAt: now,
+          mutationId: Value(mutationId),
+          createdBy: Value(createdBy),
+          createdAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+
+      await _enqueueOutbox(
+        entityType: 'asset_holdings',
+        entityId: asset.id,
+        operation: 'UPSERT',
+        payload: {
+          'id': asset.id,
+          'household_id': asset.householdId,
+          'name': asset.name,
+          'asset_type': asset.assetType,
+          'quantity_label': asset.quantityLabel,
+          'cost_basis': nextCost,
+          'current_value': nextValue,
+          'notes': asset.notes,
+          'is_active': asset.isActive,
+          'updated_at': now.toIso8601String(),
+        },
+      );
+
+      await _enqueueOutbox(
+        entityType: 'transactions',
+        entityId: txId,
+        operation: 'UPSERT',
+        mutationId: mutationId,
+        payload: {
+          'id': txId,
+          'household_id': asset.householdId,
+          'account_id': sourceAccountId,
+          'tx_type': 'INVEST_IN',
+          'amount': amount,
+          'note': txNote,
+          'occurred_at': now.toIso8601String(),
+          'mutation_id': mutationId,
+          'updated_at': now.toIso8601String(),
+        },
+      );
+
+      await _touchActivityDate(now);
+    });
+  }
+
+  Future<void> updateAssetValuation({
+    required String assetId,
+    required int newCurrentValue,
+    String? newQuantityLabel,
+  }) async {
+    final asset = await (select(assetHoldings)
+          ..where((t) => t.id.equals(assetId)))
+        .getSingleOrNull();
+    if (asset == null) return;
+
+    final now = DateTime.now().toUtc();
+    final qty = newQuantityLabel?.trim() ?? asset.quantityLabel;
+
+    await transaction(() async {
+      await (update(assetHoldings)..where((t) => t.id.equals(assetId))).write(
+        AssetHoldingsCompanion(
+          currentValue: Value(newCurrentValue),
+          quantityLabel: Value(qty),
+          updatedAt: Value(now),
+        ),
+      );
+      await _enqueueOutbox(
+        entityType: 'asset_holdings',
+        entityId: asset.id,
+        operation: 'UPSERT',
+        payload: {
+          'id': asset.id,
+          'household_id': asset.householdId,
+          'name': asset.name,
+          'asset_type': asset.assetType,
+          'quantity_label': qty,
+          'cost_basis': asset.costBasis,
+          'current_value': newCurrentValue,
+          'notes': asset.notes,
+          'is_active': asset.isActive,
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
+  }
+
+  Future<void> deleteAssetHolding(String assetId) async {
+    final now = DateTime.now().toUtc();
+    await transaction(() async {
+      await (update(assetHoldings)..where((t) => t.id.equals(assetId))).write(
+        AssetHoldingsCompanion(
+          isActive: const Value(false),
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+      await _enqueueOutbox(
+        entityType: 'asset_holdings',
+        entityId: assetId,
+        operation: 'DELETE',
+        payload: {
+          'id': assetId,
+          'is_active': false,
+          'deleted_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
+  }
 
   // =========================================================================
   // INCOME SOURCES & ENTRIES (Pasti vs Tidak Pasti)
@@ -82,6 +507,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
     required int amount,
     required bool isReceived,
     String? sourceId,
+    String? accountId,
     String? createdBy,
   }) async {
     final id = _uuid.v4();
@@ -95,6 +521,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           id: id,
           householdId: householdId,
           sourceId: Value(sourceId),
+          accountId: Value(accountId),
           title: title.trim(),
           incomeType: incomeType,
           periodMonth: periodMonth,
@@ -107,6 +534,10 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         ),
       );
 
+      if (isReceived && accountId != null && accountId.isNotEmpty) {
+        await _adjustAccountBalance(accountId, amount, now);
+      }
+
       await _enqueueOutbox(
         entityType: 'income_entries',
         entityId: id,
@@ -115,6 +546,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'id': id,
           'household_id': householdId,
           'source_id': sourceId,
+          'account_id': accountId,
           'title': title.trim(),
           'income_type': incomeType,
           'period_month': periodMonth,
@@ -133,6 +565,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   Future<void> markIncomeReceived({
     required String entryId,
     int? actualAmount,
+    String? accountId,
   }) async {
     final existing = await (select(incomeEntries)
           ..where((t) => t.id.equals(entryId)))
@@ -141,16 +574,24 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
 
     final now = DateTime.now().toUtc();
     final nextAmount = actualAmount ?? existing.amount;
+    final targetAccountId = accountId ?? existing.accountId;
 
     await transaction(() async {
       await (update(incomeEntries)..where((t) => t.id.equals(entryId))).write(
         IncomeEntriesCompanion(
           status: const Value('RECEIVED'),
           amount: Value(nextAmount),
+          accountId: Value(targetAccountId),
           receivedAt: Value(now),
           updatedAt: Value(now),
         ),
       );
+
+      if (existing.status != 'RECEIVED' &&
+          targetAccountId != null &&
+          targetAccountId.isNotEmpty) {
+        await _adjustAccountBalance(targetAccountId, nextAmount, now);
+      }
 
       await _enqueueOutbox(
         entityType: 'income_entries',
@@ -160,6 +601,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'id': existing.id,
           'household_id': existing.householdId,
           'source_id': existing.sourceId,
+          'account_id': targetAccountId,
           'title': existing.title,
           'income_type': existing.incomeType,
           'period_month': existing.periodMonth,
@@ -174,6 +616,11 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   }
 
   Future<void> deleteIncomeEntry(String entryId) async {
+    final existing = await (select(incomeEntries)
+          ..where((t) => t.id.equals(entryId)))
+        .getSingleOrNull();
+    if (existing == null) return;
+
     final now = DateTime.now().toUtc();
     await transaction(() async {
       await (update(incomeEntries)..where((t) => t.id.equals(entryId))).write(
@@ -182,6 +629,11 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           updatedAt: Value(now),
         ),
       );
+
+      if (existing.status == 'RECEIVED' && existing.accountId != null) {
+        await _adjustAccountBalance(existing.accountId, -existing.amount, now);
+      }
+
       await _enqueueOutbox(
         entityType: 'income_entries',
         entityId: entryId,
@@ -196,7 +648,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   }
 
   // =========================================================================
-  // PRIORITY BUDGET CATEGORIES
+  // PRIORITY BUDGET CATEGORIES & SAVING FUNDS
   // =========================================================================
 
   Stream<List<BudgetCategory>> watchBudgetCategories(String householdId) {
@@ -229,6 +681,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         bc.name AS bc_name,
         bc.priority AS bc_priority,
         bc.monthly_limit AS bc_monthly_limit,
+        bc.category_kind AS bc_category_kind,
         bc.icon_key AS bc_icon_key,
         bc.sort_order AS bc_sort_order,
         bc.is_active AS bc_is_active,
@@ -260,19 +713,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
 
     return query.watch().map(
           (rows) => rows.map((row) {
-            final category = BudgetCategory(
-              id: row.read<String>('bc_id'),
-              householdId: row.read<String>('bc_household_id'),
-              name: row.read<String>('bc_name'),
-              priority: row.read<int>('bc_priority'),
-              monthlyLimit: row.read<int>('bc_monthly_limit'),
-              iconKey: row.read<String>('bc_icon_key'),
-              sortOrder: row.read<int>('bc_sort_order'),
-              isActive: row.read<bool>('bc_is_active'),
-              createdAt: row.read<DateTime>('bc_created_at'),
-              updatedAt: row.read<DateTime>('bc_updated_at'),
-              deletedAt: row.readNullable<DateTime>('bc_deleted_at'),
-            );
+            final category = _readBudgetCategory(row);
             return CategorySpendingView(
               category: category,
               spent: row.read<int>('total_spent'),
@@ -281,12 +722,93 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         );
   }
 
+  /// Monitors cumulative collected vs spent for SAVING_FUND categories (Tabungan, Dana Pendidikan, dll).
+  Stream<List<SavingFundView>> watchSavingFundsLive({
+    required String householdId,
+    required DateTime periodStart,
+    required DateTime periodEndExclusive,
+  }) {
+    final startUtc = periodStart.toUtc();
+    final endUtc = periodEndExclusive.toUtc();
+
+    final query = customSelect(
+      '''
+      SELECT
+        bc.id AS bc_id,
+        bc.household_id AS bc_household_id,
+        bc.name AS bc_name,
+        bc.priority AS bc_priority,
+        bc.monthly_limit AS bc_monthly_limit,
+        bc.category_kind AS bc_category_kind,
+        bc.icon_key AS bc_icon_key,
+        bc.sort_order AS bc_sort_order,
+        bc.is_active AS bc_is_active,
+        bc.created_at AS bc_created_at,
+        bc.updated_at AS bc_updated_at,
+        bc.deleted_at AS bc_deleted_at,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'SAVING_IN' THEN t.amount ELSE 0 END), 0) AS total_collected,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS total_spent,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'SAVING_IN' AND t.occurred_at >= ? AND t.occurred_at < ? THEN t.amount ELSE 0 END), 0) AS period_collected,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'EXPENSE' AND t.occurred_at >= ? AND t.occurred_at < ? THEN t.amount ELSE 0 END), 0) AS period_spent
+      FROM budget_categories bc
+      LEFT JOIN transactions t
+        ON t.category_id = bc.id
+        AND t.household_id = bc.household_id
+        AND t.deleted_at IS NULL
+      WHERE bc.household_id = ?
+        AND bc.is_active = 1
+        AND bc.deleted_at IS NULL
+        AND bc.category_kind = 'SAVING_FUND'
+      GROUP BY bc.id
+      ORDER BY bc.priority ASC, bc.sort_order ASC, bc.name ASC
+      ''',
+      variables: [
+        Variable.withDateTime(startUtc),
+        Variable.withDateTime(endUtc),
+        Variable.withDateTime(startUtc),
+        Variable.withDateTime(endUtc),
+        Variable.withString(householdId),
+      ],
+      readsFrom: {budgetCategories, transactions},
+    );
+
+    return query.watch().map(
+          (rows) => rows.map((row) {
+            return SavingFundView(
+              category: _readBudgetCategory(row),
+              totalCollected: row.read<int>('total_collected'),
+              totalSpent: row.read<int>('total_spent'),
+              periodCollected: row.read<int>('period_collected'),
+              periodSpent: row.read<int>('period_spent'),
+            );
+          }).toList(),
+        );
+  }
+
+  BudgetCategory _readBudgetCategory(QueryRow row) {
+    return BudgetCategory(
+      id: row.read<String>('bc_id'),
+      householdId: row.read<String>('bc_household_id'),
+      name: row.read<String>('bc_name'),
+      priority: row.read<int>('bc_priority'),
+      monthlyLimit: row.read<int>('bc_monthly_limit'),
+      categoryKind: row.read<String>('bc_category_kind'),
+      iconKey: row.read<String>('bc_icon_key'),
+      sortOrder: row.read<int>('bc_sort_order'),
+      isActive: row.read<bool>('bc_is_active'),
+      createdAt: row.read<DateTime>('bc_created_at'),
+      updatedAt: row.read<DateTime>('bc_updated_at'),
+      deletedAt: row.readNullable<DateTime>('bc_deleted_at'),
+    );
+  }
+
   Future<String> upsertBudgetCategory({
     String? id,
     required String householdId,
     required String name,
     required int priority,
     required int monthlyLimit,
+    String categoryKind = 'EXPENSE',
     String iconKey = 'wallet',
   }) async {
     final targetId = id ?? _uuid.v4();
@@ -305,6 +827,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             name: name.trim(),
             priority: priority.clamp(1, 3),
             monthlyLimit: Value(monthlyLimit),
+            categoryKind: Value(categoryKind),
             iconKey: Value(iconKey),
             sortOrder: const Value(99),
             isActive: const Value(true),
@@ -319,6 +842,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             name: Value(name.trim()),
             priority: Value(priority.clamp(1, 3)),
             monthlyLimit: Value(monthlyLimit),
+            categoryKind: Value(categoryKind),
             iconKey: Value(iconKey),
             updatedAt: Value(now),
           ),
@@ -335,6 +859,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'name': name.trim(),
           'priority': priority.clamp(1, 3),
           'monthly_limit': monthlyLimit,
+          'category_kind': categoryKind,
           'icon_key': iconKey,
           'is_active': true,
           'updated_at': now.toIso8601String(),
@@ -346,13 +871,14 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   }
 
   // =========================================================================
-  // TRANSACTIONS (Quick Input < 5 detik + Reactive List)
+  // TRANSACTIONS (Quick Input + Receipt + Funding Accounts + Full History)
   // =========================================================================
 
   Stream<List<TransactionWithCategory>> watchRecentTransactions({
     required String householdId,
     int limit = 25,
   }) {
+    final toAcc = alias(fundingAccounts, 'to_acc');
     final query = (select(transactions)
           ..where(
             (t) => t.householdId.equals(householdId) & t.deletedAt.isNull(),
@@ -364,6 +890,14 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         budgetCategories,
         budgetCategories.id.equalsExp(transactions.categoryId),
       ),
+      leftOuterJoin(
+        fundingAccounts,
+        fundingAccounts.id.equalsExp(transactions.accountId),
+      ),
+      leftOuterJoin(
+        toAcc,
+        toAcc.id.equalsExp(transactions.toAccountId),
+      ),
     ]);
 
     return query.watch().map(
@@ -372,6 +906,46 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
                 (row) => TransactionWithCategory(
                   transaction: row.readTable(transactions),
                   category: row.readTableOrNull(budgetCategories),
+                  account: row.readTableOrNull(fundingAccounts),
+                  toAccount: row.readTableOrNull(toAcc),
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  Stream<List<TransactionWithCategory>> watchAllTransactions({
+    required String householdId,
+  }) {
+    final toAcc = alias(fundingAccounts, 'to_acc_all');
+    final query = (select(transactions)
+          ..where(
+            (t) => t.householdId.equals(householdId) & t.deletedAt.isNull(),
+          )
+          ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)]))
+        .join([
+      leftOuterJoin(
+        budgetCategories,
+        budgetCategories.id.equalsExp(transactions.categoryId),
+      ),
+      leftOuterJoin(
+        fundingAccounts,
+        fundingAccounts.id.equalsExp(transactions.accountId),
+      ),
+      leftOuterJoin(
+        toAcc,
+        toAcc.id.equalsExp(transactions.toAccountId),
+      ),
+    ]);
+
+    return query.watch().map(
+          (rows) => rows
+              .map(
+                (row) => TransactionWithCategory(
+                  transaction: row.readTable(transactions),
+                  category: row.readTableOrNull(budgetCategories),
+                  account: row.readTableOrNull(fundingAccounts),
+                  toAccount: row.readTableOrNull(toAcc),
                 ),
               )
               .toList(),
@@ -380,10 +954,14 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
 
   Future<String> addTransaction({
     required String householdId,
-    required String txType, // EXPENSE | INCOME | TRANSFER
+    required String txType, // EXPENSE | INCOME | TRANSFER | SAVING_IN
     required int amount,
     String? categoryId,
+    String? accountId,
+    String? toAccountId,
     String? billInstanceId,
+    String? receiptPath,
+    bool deductFromAccountOnSaving = false,
     String note = '',
     DateTime? occurredAt,
     String? createdBy,
@@ -399,10 +977,13 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           id: id,
           householdId: householdId,
           categoryId: Value(categoryId),
+          accountId: Value(accountId),
+          toAccountId: Value(toAccountId),
           billInstanceId: Value(billInstanceId),
           txType: Value(txType),
           amount: amount,
           note: Value(note.trim()),
+          receiptPath: Value(receiptPath),
           occurredAt: txTime,
           mutationId: Value(mutationId),
           createdBy: Value(createdBy),
@@ -411,8 +992,28 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         ),
       );
 
-      // If this transaction comes from a bill notification, mark the bill PAID atomically.
+      // Update Funding Account balances based on transaction type.
+      switch (txType) {
+        case 'EXPENSE':
+          await _adjustAccountBalance(accountId, -amount, now);
+        case 'INCOME':
+          await _adjustAccountBalance(accountId, amount, now);
+        case 'TRANSFER':
+          await _adjustAccountBalance(accountId, -amount, now);
+          await _adjustAccountBalance(toAccountId, amount, now);
+        case 'SAVING_IN':
+          if (deductFromAccountOnSaving) {
+            await _adjustAccountBalance(accountId, -amount, now);
+          }
+      }
+
+      // If this transaction comes from a bill payment, mark the bill PAID atomically
+      // and update INSTALLMENT progress toward Nominal Lunas.
       if (billInstanceId != null && billInstanceId.isNotEmpty) {
+        final bill = await (select(billInstances)
+              ..where((b) => b.id.equals(billInstanceId)))
+            .getSingleOrNull();
+
         await (update(billInstances)..where((b) => b.id.equals(billInstanceId)))
             .write(
           BillInstancesCompanion(
@@ -422,6 +1023,26 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             updatedAt: Value(now),
           ),
         );
+
+        if (bill != null) {
+          final tpl = await (select(billTemplates)
+                ..where((t) => t.id.equals(bill.templateId)))
+              .getSingleOrNull();
+          if (tpl != null && tpl.billKind == 'INSTALLMENT') {
+            final nextPaid = tpl.paidTotalAmount + amount;
+            final reachedPayoff = tpl.totalPayoffAmount != null &&
+                tpl.totalPayoffAmount! > 0 &&
+                nextPaid >= tpl.totalPayoffAmount!;
+            await (update(billTemplates)..where((t) => t.id.equals(tpl.id)))
+                .write(
+              BillTemplatesCompanion(
+                paidTotalAmount: Value(nextPaid),
+                isActive: Value(!reachedPayoff),
+                updatedAt: Value(now),
+              ),
+            );
+          }
+        }
       }
 
       // If this is quick-input INCOME, also mirror a RECEIVED income entry so reports stay unified.
@@ -432,6 +1053,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           IncomeEntriesCompanion.insert(
             id: incomeId,
             householdId: householdId,
+            accountId: Value(accountId),
             title: note.trim().isEmpty ? 'Pemasukan Tambahan' : note.trim(),
             incomeType: 'VARIABLE',
             periodMonth: periodMonth,
@@ -454,6 +1076,8 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'id': id,
           'household_id': householdId,
           'category_id': categoryId,
+          'account_id': accountId,
+          'to_account_id': toAccountId,
           'bill_instance_id': billInstanceId,
           'tx_type': txType,
           'amount': amount,
@@ -468,6 +1092,47 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
     });
 
     return id;
+  }
+
+  Future<void> deleteTransaction(String txId) async {
+    final existing = await (select(transactions)
+          ..where((t) => t.id.equals(txId)))
+        .getSingleOrNull();
+    if (existing == null || existing.deletedAt != null) return;
+
+    final now = DateTime.now().toUtc();
+    await transaction(() async {
+      await (update(transactions)..where((t) => t.id.equals(txId))).write(
+        TransactionsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+
+      // Reverse Funding Account effects
+      switch (existing.txType) {
+        case 'EXPENSE':
+          await _adjustAccountBalance(existing.accountId, existing.amount, now);
+        case 'INCOME':
+          await _adjustAccountBalance(existing.accountId, -existing.amount, now);
+        case 'TRANSFER':
+          await _adjustAccountBalance(existing.accountId, existing.amount, now);
+          await _adjustAccountBalance(existing.toAccountId, -existing.amount, now);
+        case 'INVEST_IN':
+          await _adjustAccountBalance(existing.accountId, existing.amount, now);
+      }
+
+      await _enqueueOutbox(
+        entityType: 'transactions',
+        entityId: txId,
+        operation: 'DELETE',
+        payload: {
+          'id': txId,
+          'deleted_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
   }
 
   /// Marks today as "Nihil Pengeluaran" so discipline streaks stay active without dummy transactions.

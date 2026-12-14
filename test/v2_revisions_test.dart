@@ -1,0 +1,348 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:zaynaku/core/database/app_database.dart';
+import 'package:zaynaku/core/theme/app_colors.dart';
+import 'package:zaynaku/core/theme/app_theme.dart';
+import 'package:zaynaku/core/utils/period_helper.dart';
+import 'package:zaynaku/features/assets/domain/net_worth_calculator.dart';
+import 'package:zaynaku/features/reports/domain/monthly_report_calculator.dart';
+
+void main() {
+  late AppDatabase db;
+
+  setUpAll(() async {
+    await initializeDateFormatting('id_ID');
+  });
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('light and dark themes define explicit legible bodyLarge input text colors', () {
+    final light = AppTheme.light(
+      baseTextTheme: Typography.material2021().englishLike,
+    );
+    final dark = AppTheme.dark(
+      baseTextTheme: Typography.material2021().englishLike,
+    );
+
+    expect(light.textTheme.bodyLarge?.color, AppColors.lightTextPrimary);
+    expect(dark.textTheme.bodyLarge?.color, AppColors.darkTextPrimary);
+    expect(light.inputDecorationTheme.filled, isTrue);
+    expect(dark.inputDecorationTheme.filled, isTrue);
+  });
+
+  test('funding accounts track balances on expense, income, transfer, and deletion', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(accounts.length, 3);
+
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+
+    // Edit account name and purpose
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: 'Dompet Ayah',
+      accountType: 'CASH',
+      purpose: 'Belanja Pasar',
+      balance: 500000,
+    );
+
+    // Income into Bank
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 3000000,
+      accountId: bank.id,
+      note: 'Gaji',
+    );
+
+    // Expense from Cash
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    final expId = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 150000,
+      categoryId: cats.first.id,
+      accountId: cash.id,
+      receiptPath: '/tmp/struk_test.jpg',
+      note: 'Sayur & lauk',
+    );
+
+    // Transfer from Bank to Cash
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'TRANSFER',
+      amount: 500000,
+      accountId: bank.id,
+      toAccountId: cash.id,
+      note: 'Tarik Tunai',
+    );
+
+    final updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final updatedCash = updatedAccounts.firstWhere((a) => a.id == cash.id);
+    final updatedBank = updatedAccounts.firstWhere((a) => a.id == bank.id);
+
+    expect(updatedCash.name, 'Dompet Ayah');
+    expect(updatedCash.purpose, 'Belanja Pasar');
+    expect(updatedCash.balance, 500000 - 150000 + 500000);
+    expect(updatedBank.balance, 3000000 - 500000);
+
+    final allTxs = await db.financeDao.watchAllTransactions(householdId: hhId).first;
+    final expTx = allTxs.firstWhere((t) => t.transaction.id == expId);
+    expect(expTx.transaction.receiptPath, '/tmp/struk_test.jpg');
+    expect(expTx.account?.id, cash.id);
+
+    // Deleting expense restores cash balance
+    await db.financeDao.deleteTransaction(expId);
+    final afterDeleteAccounts =
+        await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(
+      afterDeleteAccounts.firstWhere((a) => a.id == cash.id).balance,
+      1000000,
+    );
+  });
+
+  test('saving funds monitor collected vs spent balances accurately', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+
+    final fundId = await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Dana Liburan Keluarga',
+      priority: 2,
+      monthlyLimit: 1000000,
+      categoryKind: 'SAVING_FUND',
+    );
+
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'SAVING_IN',
+      amount: 1200000,
+      categoryId: fundId,
+      note: 'Setoran awal',
+    );
+
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 350000,
+      categoryId: fundId,
+      note: 'Tiket kereta',
+    );
+
+    final funds = await db.financeDao
+        .watchSavingFundsLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+
+    final liburan = funds.firstWhere((f) => f.category.id == fundId);
+    expect(liburan.totalCollected, 1200000);
+    expect(liburan.totalSpent, 350000);
+    expect(liburan.availableBalance, 850000);
+  });
+
+  test('installment bill tracks Nominal Lunas and stops recurring once paid off', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+
+    final created = await db.billDao.createBillWithInstance(
+      householdId: hhId,
+      title: 'Cicilan Motor',
+      estimatedAmount: 1000000,
+      billKind: 'INSTALLMENT',
+      totalPayoffAmount: 2500000,
+      initialPaidAmount: 500000,
+      scheduleType: 'MONTHLY',
+      categoryId: cats.first.id,
+      dueDay: 10,
+      now: DateTime(2026, 12, 1, 9, 0),
+    );
+
+    var bills = await db.billDao.watchBillsWithTemplates(hhId).first;
+    expect(bills.single.isInstallment, isTrue);
+    expect(bills.single.totalPayoffAmount, 2500000);
+    expect(bills.single.paidTotalAmount, 500000);
+    expect(bills.single.remainingToPayoff, 2000000);
+
+    // Pay 1st installment (1.000.000) -> paidTotal = 1.500.000 (< 2.500.000)
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 1000000,
+      categoryId: cats.first.id,
+      billInstanceId: created.instance.id,
+      note: 'Angsuran 1',
+    );
+    final nextInst =
+        await db.billDao.ensureNextRecurringInstance(created.instance.id);
+    expect(nextInst, isNotNull);
+
+    bills = await db.billDao.watchBillsWithTemplates(hhId).first;
+    expect(bills.first.paidTotalAmount, 1500000);
+    expect(bills.first.remainingToPayoff, 1000000);
+    expect(bills.first.isFullyPaidOff, isFalse);
+
+    // Pay remaining payoff (1.000.000) -> reaches Nominal Lunas 2.500.000
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 1000000,
+      categoryId: cats.first.id,
+      billInstanceId: nextInst!.id,
+      note: 'Pelunasan Cicilan',
+    );
+    final afterPayoff =
+        await db.billDao.ensureNextRecurringInstance(nextInst.id);
+    expect(afterPayoff, isNull);
+
+    bills = await db.billDao.watchBillsWithTemplates(hhId).first;
+    expect(bills.last.isFullyPaidOff, isTrue);
+    expect(bills.last.remainingToPayoff, 0);
+  });
+
+  test('MonthlyReportCalculator computes freeCash without double-counting unpaid bills inside budget', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+
+    await db.financeDao.addIncomeEntry(
+      householdId: hhId,
+      title: 'Gaji',
+      incomeType: 'FIXED',
+      periodMonth: period,
+      amount: 10000000,
+      isReceived: true,
+    );
+
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    final firstCat = cats.first; // limit 2.000.000
+
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 500000,
+      categoryId: firstCat.id,
+      note: 'Belanja',
+    );
+
+    final bill = await db.billDao.createBillWithInstance(
+      householdId: hhId,
+      title: 'Tagihan dalam pos pertama',
+      estimatedAmount: 300000,
+      scheduleType: 'ONCE',
+      categoryId: firstCat.id,
+      dueDate: DateTime.now().subtract(const Duration(days: 1)),
+    );
+    await db.billDao.markBillUnpaidPending(billInstanceId: bill.instance.id);
+
+    final incomes = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    final catSpending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final unpaidBills =
+        await db.billDao.watchUnpaidOrOverdueBills(householdId: hhId).first;
+
+    final report = MonthlyReportCalculator.build(
+      periodMonth: period,
+      incomes: incomes,
+      categories: catSpending,
+      unpaidBills: unpaidBills,
+    );
+
+    // Total budgeted across 9 defaults:
+    // 2.000.000 + 750.000 + 1.500.000 + 500.000 + 1.000.000 + 350.000 + 500.000 + 400.000 + 250.000 = 7.250.000
+    // Spent = 500.000, Unpaid (inside firstCat) = 300.000
+    // Committed total = 7.250.000, so freeCash = 10.000.000 - 7.250.000 = 2.750.000
+    expect(report.waterfall.totalReceivedIncome, 10000000);
+    expect(report.waterfall.totalSpent, 500000);
+    expect(report.totalUnpaidBillsAmount, 300000);
+    expect(report.safeBalanceAfterUnpaidBills, 9200000);
+    expect(report.freeCash, 2750000);
+  });
+
+  test('asset holdings, contribution from funding account, valuation update, and net worth calculation', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+
+    await db.financeDao.upsertFundingAccount(
+      id: bank.id,
+      householdId: hhId,
+      name: bank.name,
+      accountType: bank.accountType,
+      purpose: bank.purpose,
+      balance: 5000000,
+    );
+
+    final goldId = await db.financeDao.upsertAssetHolding(
+      householdId: hhId,
+      name: 'Emas Antam',
+      assetType: 'GOLD',
+      quantityLabel: '5 gram',
+      costBasis: 6000000,
+      currentValue: 6500000,
+    );
+
+    // Top-up 1.000.000 from Bank account
+    await db.financeDao.addAssetContribution(
+      assetId: goldId,
+      amount: 1000000,
+      sourceAccountId: bank.id,
+    );
+
+    // Market valuation rises to 8.000.000
+    await db.financeDao.updateAssetValuation(
+      assetId: goldId,
+      newCurrentValue: 8000000,
+      newQuantityLabel: '6 gram',
+    );
+
+    // Add installment debt with 2.000.000 remaining
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    await db.billDao.createBillWithInstance(
+      householdId: hhId,
+      title: 'Cicilan Laptop',
+      estimatedAmount: 1000000,
+      billKind: 'INSTALLMENT',
+      totalPayoffAmount: 3000000,
+      initialPaidAmount: 1000000,
+      scheduleType: 'MONTHLY',
+      categoryId: cats.first.id,
+      dueDay: 20,
+    );
+
+    final latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final latestAssets = await db.financeDao.watchAssetHoldings(hhId).first;
+    final latestBills = await db.billDao.watchBillsWithTemplates(hhId).first;
+
+    final netWorth = NetWorthCalculator.compute(
+      accounts: latestAccounts,
+      assets: latestAssets,
+      bills: latestBills,
+    );
+
+    expect(netWorth.totalLiquidFunds, 4000000); // 5jt - 1jt allocated
+    expect(netWorth.totalAssetsCost, 7000000); // 6jt + 1jt
+    expect(netWorth.totalAssetsValue, 8000000);
+    expect(netWorth.totalInvestmentGain, 1000000);
+    expect(netWorth.totalInstallmentDebt, 2000000);
+    expect(netWorth.netWorth, 10000000); // 4jt + 8jt - 2jt
+  });
+}

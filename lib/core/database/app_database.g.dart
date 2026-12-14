@@ -738,6 +738,1183 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
   }
 }
 
+class $FundingAccountsTable extends FundingAccounts
+    with TableInfo<$FundingAccountsTable, FundingAccount> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FundingAccountsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _householdIdMeta =
+      const VerificationMeta('householdId');
+  @override
+  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
+      'household_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _accountTypeMeta =
+      const VerificationMeta('accountType');
+  @override
+  late final GeneratedColumn<String> accountType = GeneratedColumn<String>(
+      'account_type', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('CASH'));
+  static const VerificationMeta _purposeMeta =
+      const VerificationMeta('purpose');
+  @override
+  late final GeneratedColumn<String> purpose = GeneratedColumn<String>(
+      'purpose', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _balanceMeta =
+      const VerificationMeta('balance');
+  @override
+  late final GeneratedColumn<int> balance = GeneratedColumn<int>(
+      'balance', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _iconKeyMeta =
+      const VerificationMeta('iconKey');
+  @override
+  late final GeneratedColumn<String> iconKey = GeneratedColumn<String>(
+      'icon_key', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('wallet'));
+  static const VerificationMeta _sortOrderMeta =
+      const VerificationMeta('sortOrder');
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+      'sort_order', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _deletedAtMeta =
+      const VerificationMeta('deletedAt');
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+      'deleted_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        householdId,
+        name,
+        accountType,
+        purpose,
+        balance,
+        iconKey,
+        sortOrder,
+        isActive,
+        createdAt,
+        updatedAt,
+        deletedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'funding_accounts';
+  @override
+  VerificationContext validateIntegrity(Insertable<FundingAccount> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('household_id')) {
+      context.handle(
+          _householdIdMeta,
+          householdId.isAcceptableOrUnknown(
+              data['household_id']!, _householdIdMeta));
+    } else if (isInserting) {
+      context.missing(_householdIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('account_type')) {
+      context.handle(
+          _accountTypeMeta,
+          accountType.isAcceptableOrUnknown(
+              data['account_type']!, _accountTypeMeta));
+    }
+    if (data.containsKey('purpose')) {
+      context.handle(_purposeMeta,
+          purpose.isAcceptableOrUnknown(data['purpose']!, _purposeMeta));
+    }
+    if (data.containsKey('balance')) {
+      context.handle(_balanceMeta,
+          balance.isAcceptableOrUnknown(data['balance']!, _balanceMeta));
+    }
+    if (data.containsKey('icon_key')) {
+      context.handle(_iconKeyMeta,
+          iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta));
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(_sortOrderMeta,
+          sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(_deletedAtMeta,
+          deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FundingAccount map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FundingAccount(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      householdId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}household_id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      accountType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_type'])!,
+      purpose: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}purpose'])!,
+      balance: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}balance'])!,
+      iconKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}icon_key'])!,
+      sortOrder: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      deletedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}deleted_at']),
+    );
+  }
+
+  @override
+  $FundingAccountsTable createAlias(String alias) {
+    return $FundingAccountsTable(attachedDatabase, alias);
+  }
+}
+
+class FundingAccount extends DataClass implements Insertable<FundingAccount> {
+  final String id;
+  final String householdId;
+  final String name;
+  final String accountType;
+  final String purpose;
+  final int balance;
+  final String iconKey;
+  final int sortOrder;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+  const FundingAccount(
+      {required this.id,
+      required this.householdId,
+      required this.name,
+      required this.accountType,
+      required this.purpose,
+      required this.balance,
+      required this.iconKey,
+      required this.sortOrder,
+      required this.isActive,
+      required this.createdAt,
+      required this.updatedAt,
+      this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['household_id'] = Variable<String>(householdId);
+    map['name'] = Variable<String>(name);
+    map['account_type'] = Variable<String>(accountType);
+    map['purpose'] = Variable<String>(purpose);
+    map['balance'] = Variable<int>(balance);
+    map['icon_key'] = Variable<String>(iconKey);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['is_active'] = Variable<bool>(isActive);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    return map;
+  }
+
+  FundingAccountsCompanion toCompanion(bool nullToAbsent) {
+    return FundingAccountsCompanion(
+      id: Value(id),
+      householdId: Value(householdId),
+      name: Value(name),
+      accountType: Value(accountType),
+      purpose: Value(purpose),
+      balance: Value(balance),
+      iconKey: Value(iconKey),
+      sortOrder: Value(sortOrder),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory FundingAccount.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FundingAccount(
+      id: serializer.fromJson<String>(json['id']),
+      householdId: serializer.fromJson<String>(json['householdId']),
+      name: serializer.fromJson<String>(json['name']),
+      accountType: serializer.fromJson<String>(json['accountType']),
+      purpose: serializer.fromJson<String>(json['purpose']),
+      balance: serializer.fromJson<int>(json['balance']),
+      iconKey: serializer.fromJson<String>(json['iconKey']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'householdId': serializer.toJson<String>(householdId),
+      'name': serializer.toJson<String>(name),
+      'accountType': serializer.toJson<String>(accountType),
+      'purpose': serializer.toJson<String>(purpose),
+      'balance': serializer.toJson<int>(balance),
+      'iconKey': serializer.toJson<String>(iconKey),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+    };
+  }
+
+  FundingAccount copyWith(
+          {String? id,
+          String? householdId,
+          String? name,
+          String? accountType,
+          String? purpose,
+          int? balance,
+          String? iconKey,
+          int? sortOrder,
+          bool? isActive,
+          DateTime? createdAt,
+          DateTime? updatedAt,
+          Value<DateTime?> deletedAt = const Value.absent()}) =>
+      FundingAccount(
+        id: id ?? this.id,
+        householdId: householdId ?? this.householdId,
+        name: name ?? this.name,
+        accountType: accountType ?? this.accountType,
+        purpose: purpose ?? this.purpose,
+        balance: balance ?? this.balance,
+        iconKey: iconKey ?? this.iconKey,
+        sortOrder: sortOrder ?? this.sortOrder,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+      );
+  FundingAccount copyWithCompanion(FundingAccountsCompanion data) {
+    return FundingAccount(
+      id: data.id.present ? data.id.value : this.id,
+      householdId:
+          data.householdId.present ? data.householdId.value : this.householdId,
+      name: data.name.present ? data.name.value : this.name,
+      accountType:
+          data.accountType.present ? data.accountType.value : this.accountType,
+      purpose: data.purpose.present ? data.purpose.value : this.purpose,
+      balance: data.balance.present ? data.balance.value : this.balance,
+      iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FundingAccount(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('name: $name, ')
+          ..write('accountType: $accountType, ')
+          ..write('purpose: $purpose, ')
+          ..write('balance: $balance, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, householdId, name, accountType, purpose,
+      balance, iconKey, sortOrder, isActive, createdAt, updatedAt, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FundingAccount &&
+          other.id == this.id &&
+          other.householdId == this.householdId &&
+          other.name == this.name &&
+          other.accountType == this.accountType &&
+          other.purpose == this.purpose &&
+          other.balance == this.balance &&
+          other.iconKey == this.iconKey &&
+          other.sortOrder == this.sortOrder &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
+  final Value<String> id;
+  final Value<String> householdId;
+  final Value<String> name;
+  final Value<String> accountType;
+  final Value<String> purpose;
+  final Value<int> balance;
+  final Value<String> iconKey;
+  final Value<int> sortOrder;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<int> rowid;
+  const FundingAccountsCompanion({
+    this.id = const Value.absent(),
+    this.householdId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.purpose = const Value.absent(),
+    this.balance = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FundingAccountsCompanion.insert({
+    required String id,
+    required String householdId,
+    required String name,
+    this.accountType = const Value.absent(),
+    this.purpose = const Value.absent(),
+    this.balance = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        householdId = Value(householdId),
+        name = Value(name);
+  static Insertable<FundingAccount> custom({
+    Expression<String>? id,
+    Expression<String>? householdId,
+    Expression<String>? name,
+    Expression<String>? accountType,
+    Expression<String>? purpose,
+    Expression<int>? balance,
+    Expression<String>? iconKey,
+    Expression<int>? sortOrder,
+    Expression<bool>? isActive,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (householdId != null) 'household_id': householdId,
+      if (name != null) 'name': name,
+      if (accountType != null) 'account_type': accountType,
+      if (purpose != null) 'purpose': purpose,
+      if (balance != null) 'balance': balance,
+      if (iconKey != null) 'icon_key': iconKey,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FundingAccountsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? householdId,
+      Value<String>? name,
+      Value<String>? accountType,
+      Value<String>? purpose,
+      Value<int>? balance,
+      Value<String>? iconKey,
+      Value<int>? sortOrder,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<DateTime?>? deletedAt,
+      Value<int>? rowid}) {
+    return FundingAccountsCompanion(
+      id: id ?? this.id,
+      householdId: householdId ?? this.householdId,
+      name: name ?? this.name,
+      accountType: accountType ?? this.accountType,
+      purpose: purpose ?? this.purpose,
+      balance: balance ?? this.balance,
+      iconKey: iconKey ?? this.iconKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (householdId.present) {
+      map['household_id'] = Variable<String>(householdId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (accountType.present) {
+      map['account_type'] = Variable<String>(accountType.value);
+    }
+    if (purpose.present) {
+      map['purpose'] = Variable<String>(purpose.value);
+    }
+    if (balance.present) {
+      map['balance'] = Variable<int>(balance.value);
+    }
+    if (iconKey.present) {
+      map['icon_key'] = Variable<String>(iconKey.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FundingAccountsCompanion(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('name: $name, ')
+          ..write('accountType: $accountType, ')
+          ..write('purpose: $purpose, ')
+          ..write('balance: $balance, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AssetHoldingsTable extends AssetHoldings
+    with TableInfo<$AssetHoldingsTable, AssetHolding> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssetHoldingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _householdIdMeta =
+      const VerificationMeta('householdId');
+  @override
+  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
+      'household_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _assetTypeMeta =
+      const VerificationMeta('assetType');
+  @override
+  late final GeneratedColumn<String> assetType = GeneratedColumn<String>(
+      'asset_type', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('GOLD'));
+  static const VerificationMeta _quantityLabelMeta =
+      const VerificationMeta('quantityLabel');
+  @override
+  late final GeneratedColumn<String> quantityLabel = GeneratedColumn<String>(
+      'quantity_label', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _costBasisMeta =
+      const VerificationMeta('costBasis');
+  @override
+  late final GeneratedColumn<int> costBasis = GeneratedColumn<int>(
+      'cost_basis', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _currentValueMeta =
+      const VerificationMeta('currentValue');
+  @override
+  late final GeneratedColumn<int> currentValue = GeneratedColumn<int>(
+      'current_value', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+      'notes', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _deletedAtMeta =
+      const VerificationMeta('deletedAt');
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+      'deleted_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        householdId,
+        name,
+        assetType,
+        quantityLabel,
+        costBasis,
+        currentValue,
+        notes,
+        isActive,
+        createdAt,
+        updatedAt,
+        deletedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'asset_holdings';
+  @override
+  VerificationContext validateIntegrity(Insertable<AssetHolding> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('household_id')) {
+      context.handle(
+          _householdIdMeta,
+          householdId.isAcceptableOrUnknown(
+              data['household_id']!, _householdIdMeta));
+    } else if (isInserting) {
+      context.missing(_householdIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('asset_type')) {
+      context.handle(_assetTypeMeta,
+          assetType.isAcceptableOrUnknown(data['asset_type']!, _assetTypeMeta));
+    }
+    if (data.containsKey('quantity_label')) {
+      context.handle(
+          _quantityLabelMeta,
+          quantityLabel.isAcceptableOrUnknown(
+              data['quantity_label']!, _quantityLabelMeta));
+    }
+    if (data.containsKey('cost_basis')) {
+      context.handle(_costBasisMeta,
+          costBasis.isAcceptableOrUnknown(data['cost_basis']!, _costBasisMeta));
+    }
+    if (data.containsKey('current_value')) {
+      context.handle(
+          _currentValueMeta,
+          currentValue.isAcceptableOrUnknown(
+              data['current_value']!, _currentValueMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+          _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(_deletedAtMeta,
+          deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AssetHolding map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AssetHolding(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      householdId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}household_id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      assetType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_type'])!,
+      quantityLabel: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}quantity_label'])!,
+      costBasis: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}cost_basis'])!,
+      currentValue: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}current_value'])!,
+      notes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      deletedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}deleted_at']),
+    );
+  }
+
+  @override
+  $AssetHoldingsTable createAlias(String alias) {
+    return $AssetHoldingsTable(attachedDatabase, alias);
+  }
+}
+
+class AssetHolding extends DataClass implements Insertable<AssetHolding> {
+  final String id;
+  final String householdId;
+  final String name;
+  final String assetType;
+  final String quantityLabel;
+  final int costBasis;
+  final int currentValue;
+  final String notes;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+  const AssetHolding(
+      {required this.id,
+      required this.householdId,
+      required this.name,
+      required this.assetType,
+      required this.quantityLabel,
+      required this.costBasis,
+      required this.currentValue,
+      required this.notes,
+      required this.isActive,
+      required this.createdAt,
+      required this.updatedAt,
+      this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['household_id'] = Variable<String>(householdId);
+    map['name'] = Variable<String>(name);
+    map['asset_type'] = Variable<String>(assetType);
+    map['quantity_label'] = Variable<String>(quantityLabel);
+    map['cost_basis'] = Variable<int>(costBasis);
+    map['current_value'] = Variable<int>(currentValue);
+    map['notes'] = Variable<String>(notes);
+    map['is_active'] = Variable<bool>(isActive);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    return map;
+  }
+
+  AssetHoldingsCompanion toCompanion(bool nullToAbsent) {
+    return AssetHoldingsCompanion(
+      id: Value(id),
+      householdId: Value(householdId),
+      name: Value(name),
+      assetType: Value(assetType),
+      quantityLabel: Value(quantityLabel),
+      costBasis: Value(costBasis),
+      currentValue: Value(currentValue),
+      notes: Value(notes),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory AssetHolding.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AssetHolding(
+      id: serializer.fromJson<String>(json['id']),
+      householdId: serializer.fromJson<String>(json['householdId']),
+      name: serializer.fromJson<String>(json['name']),
+      assetType: serializer.fromJson<String>(json['assetType']),
+      quantityLabel: serializer.fromJson<String>(json['quantityLabel']),
+      costBasis: serializer.fromJson<int>(json['costBasis']),
+      currentValue: serializer.fromJson<int>(json['currentValue']),
+      notes: serializer.fromJson<String>(json['notes']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'householdId': serializer.toJson<String>(householdId),
+      'name': serializer.toJson<String>(name),
+      'assetType': serializer.toJson<String>(assetType),
+      'quantityLabel': serializer.toJson<String>(quantityLabel),
+      'costBasis': serializer.toJson<int>(costBasis),
+      'currentValue': serializer.toJson<int>(currentValue),
+      'notes': serializer.toJson<String>(notes),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+    };
+  }
+
+  AssetHolding copyWith(
+          {String? id,
+          String? householdId,
+          String? name,
+          String? assetType,
+          String? quantityLabel,
+          int? costBasis,
+          int? currentValue,
+          String? notes,
+          bool? isActive,
+          DateTime? createdAt,
+          DateTime? updatedAt,
+          Value<DateTime?> deletedAt = const Value.absent()}) =>
+      AssetHolding(
+        id: id ?? this.id,
+        householdId: householdId ?? this.householdId,
+        name: name ?? this.name,
+        assetType: assetType ?? this.assetType,
+        quantityLabel: quantityLabel ?? this.quantityLabel,
+        costBasis: costBasis ?? this.costBasis,
+        currentValue: currentValue ?? this.currentValue,
+        notes: notes ?? this.notes,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+      );
+  AssetHolding copyWithCompanion(AssetHoldingsCompanion data) {
+    return AssetHolding(
+      id: data.id.present ? data.id.value : this.id,
+      householdId:
+          data.householdId.present ? data.householdId.value : this.householdId,
+      name: data.name.present ? data.name.value : this.name,
+      assetType: data.assetType.present ? data.assetType.value : this.assetType,
+      quantityLabel: data.quantityLabel.present
+          ? data.quantityLabel.value
+          : this.quantityLabel,
+      costBasis: data.costBasis.present ? data.costBasis.value : this.costBasis,
+      currentValue: data.currentValue.present
+          ? data.currentValue.value
+          : this.currentValue,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetHolding(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('name: $name, ')
+          ..write('assetType: $assetType, ')
+          ..write('quantityLabel: $quantityLabel, ')
+          ..write('costBasis: $costBasis, ')
+          ..write('currentValue: $currentValue, ')
+          ..write('notes: $notes, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      householdId,
+      name,
+      assetType,
+      quantityLabel,
+      costBasis,
+      currentValue,
+      notes,
+      isActive,
+      createdAt,
+      updatedAt,
+      deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AssetHolding &&
+          other.id == this.id &&
+          other.householdId == this.householdId &&
+          other.name == this.name &&
+          other.assetType == this.assetType &&
+          other.quantityLabel == this.quantityLabel &&
+          other.costBasis == this.costBasis &&
+          other.currentValue == this.currentValue &&
+          other.notes == this.notes &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class AssetHoldingsCompanion extends UpdateCompanion<AssetHolding> {
+  final Value<String> id;
+  final Value<String> householdId;
+  final Value<String> name;
+  final Value<String> assetType;
+  final Value<String> quantityLabel;
+  final Value<int> costBasis;
+  final Value<int> currentValue;
+  final Value<String> notes;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<int> rowid;
+  const AssetHoldingsCompanion({
+    this.id = const Value.absent(),
+    this.householdId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.assetType = const Value.absent(),
+    this.quantityLabel = const Value.absent(),
+    this.costBasis = const Value.absent(),
+    this.currentValue = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssetHoldingsCompanion.insert({
+    required String id,
+    required String householdId,
+    required String name,
+    this.assetType = const Value.absent(),
+    this.quantityLabel = const Value.absent(),
+    this.costBasis = const Value.absent(),
+    this.currentValue = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        householdId = Value(householdId),
+        name = Value(name);
+  static Insertable<AssetHolding> custom({
+    Expression<String>? id,
+    Expression<String>? householdId,
+    Expression<String>? name,
+    Expression<String>? assetType,
+    Expression<String>? quantityLabel,
+    Expression<int>? costBasis,
+    Expression<int>? currentValue,
+    Expression<String>? notes,
+    Expression<bool>? isActive,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (householdId != null) 'household_id': householdId,
+      if (name != null) 'name': name,
+      if (assetType != null) 'asset_type': assetType,
+      if (quantityLabel != null) 'quantity_label': quantityLabel,
+      if (costBasis != null) 'cost_basis': costBasis,
+      if (currentValue != null) 'current_value': currentValue,
+      if (notes != null) 'notes': notes,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssetHoldingsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? householdId,
+      Value<String>? name,
+      Value<String>? assetType,
+      Value<String>? quantityLabel,
+      Value<int>? costBasis,
+      Value<int>? currentValue,
+      Value<String>? notes,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<DateTime?>? deletedAt,
+      Value<int>? rowid}) {
+    return AssetHoldingsCompanion(
+      id: id ?? this.id,
+      householdId: householdId ?? this.householdId,
+      name: name ?? this.name,
+      assetType: assetType ?? this.assetType,
+      quantityLabel: quantityLabel ?? this.quantityLabel,
+      costBasis: costBasis ?? this.costBasis,
+      currentValue: currentValue ?? this.currentValue,
+      notes: notes ?? this.notes,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (householdId.present) {
+      map['household_id'] = Variable<String>(householdId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (assetType.present) {
+      map['asset_type'] = Variable<String>(assetType.value);
+    }
+    if (quantityLabel.present) {
+      map['quantity_label'] = Variable<String>(quantityLabel.value);
+    }
+    if (costBasis.present) {
+      map['cost_basis'] = Variable<int>(costBasis.value);
+    }
+    if (currentValue.present) {
+      map['current_value'] = Variable<int>(currentValue.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetHoldingsCompanion(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('name: $name, ')
+          ..write('assetType: $assetType, ')
+          ..write('quantityLabel: $quantityLabel, ')
+          ..write('costBasis: $costBasis, ')
+          ..write('currentValue: $currentValue, ')
+          ..write('notes: $notes, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $IncomeSourcesTable extends IncomeSources
     with TableInfo<$IncomeSourcesTable, IncomeSource> {
   @override
@@ -1277,6 +2454,12 @@ class $IncomeEntriesTable extends IncomeEntries
   late final GeneratedColumn<String> sourceId = GeneratedColumn<String>(
       'source_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
   late final GeneratedColumn<String> title = GeneratedColumn<String>(
@@ -1345,6 +2528,7 @@ class $IncomeEntriesTable extends IncomeEntries
         id,
         householdId,
         sourceId,
+        accountId,
         title,
         incomeType,
         periodMonth,
@@ -1382,6 +2566,10 @@ class $IncomeEntriesTable extends IncomeEntries
     if (data.containsKey('source_id')) {
       context.handle(_sourceIdMeta,
           sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta));
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -1452,6 +2640,8 @@ class $IncomeEntriesTable extends IncomeEntries
           .read(DriftSqlType.string, data['${effectivePrefix}household_id'])!,
       sourceId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}source_id']),
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id']),
       title: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
       incomeType: attachedDatabase.typeMapping
@@ -1485,6 +2675,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
   final String id;
   final String householdId;
   final String? sourceId;
+  final String? accountId;
   final String title;
   final String incomeType;
   final String periodMonth;
@@ -1499,6 +2690,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       {required this.id,
       required this.householdId,
       this.sourceId,
+      this.accountId,
       required this.title,
       required this.incomeType,
       required this.periodMonth,
@@ -1516,6 +2708,9 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
     map['household_id'] = Variable<String>(householdId);
     if (!nullToAbsent || sourceId != null) {
       map['source_id'] = Variable<String>(sourceId);
+    }
+    if (!nullToAbsent || accountId != null) {
+      map['account_id'] = Variable<String>(accountId);
     }
     map['title'] = Variable<String>(title);
     map['income_type'] = Variable<String>(incomeType);
@@ -1543,6 +2738,9 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       sourceId: sourceId == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceId),
+      accountId: accountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountId),
       title: Value(title),
       incomeType: Value(incomeType),
       periodMonth: Value(periodMonth),
@@ -1569,6 +2767,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       id: serializer.fromJson<String>(json['id']),
       householdId: serializer.fromJson<String>(json['householdId']),
       sourceId: serializer.fromJson<String?>(json['sourceId']),
+      accountId: serializer.fromJson<String?>(json['accountId']),
       title: serializer.fromJson<String>(json['title']),
       incomeType: serializer.fromJson<String>(json['incomeType']),
       periodMonth: serializer.fromJson<String>(json['periodMonth']),
@@ -1588,6 +2787,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       'id': serializer.toJson<String>(id),
       'householdId': serializer.toJson<String>(householdId),
       'sourceId': serializer.toJson<String?>(sourceId),
+      'accountId': serializer.toJson<String?>(accountId),
       'title': serializer.toJson<String>(title),
       'incomeType': serializer.toJson<String>(incomeType),
       'periodMonth': serializer.toJson<String>(periodMonth),
@@ -1605,6 +2805,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
           {String? id,
           String? householdId,
           Value<String?> sourceId = const Value.absent(),
+          Value<String?> accountId = const Value.absent(),
           String? title,
           String? incomeType,
           String? periodMonth,
@@ -1619,6 +2820,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
         id: id ?? this.id,
         householdId: householdId ?? this.householdId,
         sourceId: sourceId.present ? sourceId.value : this.sourceId,
+        accountId: accountId.present ? accountId.value : this.accountId,
         title: title ?? this.title,
         incomeType: incomeType ?? this.incomeType,
         periodMonth: periodMonth ?? this.periodMonth,
@@ -1636,6 +2838,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       householdId:
           data.householdId.present ? data.householdId.value : this.householdId,
       sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
       title: data.title.present ? data.title.value : this.title,
       incomeType:
           data.incomeType.present ? data.incomeType.value : this.incomeType,
@@ -1658,6 +2861,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('sourceId: $sourceId, ')
+          ..write('accountId: $accountId, ')
           ..write('title: $title, ')
           ..write('incomeType: $incomeType, ')
           ..write('periodMonth: $periodMonth, ')
@@ -1677,6 +2881,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
       id,
       householdId,
       sourceId,
+      accountId,
       title,
       incomeType,
       periodMonth,
@@ -1694,6 +2899,7 @@ class IncomeEntry extends DataClass implements Insertable<IncomeEntry> {
           other.id == this.id &&
           other.householdId == this.householdId &&
           other.sourceId == this.sourceId &&
+          other.accountId == this.accountId &&
           other.title == this.title &&
           other.incomeType == this.incomeType &&
           other.periodMonth == this.periodMonth &&
@@ -1710,6 +2916,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
   final Value<String> id;
   final Value<String> householdId;
   final Value<String?> sourceId;
+  final Value<String?> accountId;
   final Value<String> title;
   final Value<String> incomeType;
   final Value<String> periodMonth;
@@ -1725,6 +2932,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
     this.id = const Value.absent(),
     this.householdId = const Value.absent(),
     this.sourceId = const Value.absent(),
+    this.accountId = const Value.absent(),
     this.title = const Value.absent(),
     this.incomeType = const Value.absent(),
     this.periodMonth = const Value.absent(),
@@ -1741,6 +2949,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
     required String id,
     required String householdId,
     this.sourceId = const Value.absent(),
+    this.accountId = const Value.absent(),
     required String title,
     required String incomeType,
     required String periodMonth,
@@ -1762,6 +2971,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
     Expression<String>? id,
     Expression<String>? householdId,
     Expression<String>? sourceId,
+    Expression<String>? accountId,
     Expression<String>? title,
     Expression<String>? incomeType,
     Expression<String>? periodMonth,
@@ -1778,6 +2988,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
       if (id != null) 'id': id,
       if (householdId != null) 'household_id': householdId,
       if (sourceId != null) 'source_id': sourceId,
+      if (accountId != null) 'account_id': accountId,
       if (title != null) 'title': title,
       if (incomeType != null) 'income_type': incomeType,
       if (periodMonth != null) 'period_month': periodMonth,
@@ -1796,6 +3007,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
       {Value<String>? id,
       Value<String>? householdId,
       Value<String?>? sourceId,
+      Value<String?>? accountId,
       Value<String>? title,
       Value<String>? incomeType,
       Value<String>? periodMonth,
@@ -1811,6 +3023,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
       id: id ?? this.id,
       householdId: householdId ?? this.householdId,
       sourceId: sourceId ?? this.sourceId,
+      accountId: accountId ?? this.accountId,
       title: title ?? this.title,
       incomeType: incomeType ?? this.incomeType,
       periodMonth: periodMonth ?? this.periodMonth,
@@ -1836,6 +3049,9 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
     }
     if (sourceId.present) {
       map['source_id'] = Variable<String>(sourceId.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
@@ -1879,6 +3095,7 @@ class IncomeEntriesCompanion extends UpdateCompanion<IncomeEntry> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('sourceId: $sourceId, ')
+          ..write('accountId: $accountId, ')
           ..write('title: $title, ')
           ..write('incomeType: $incomeType, ')
           ..write('periodMonth: $periodMonth, ')
@@ -1931,6 +3148,14 @@ class $BudgetCategoriesTable extends BudgetCategories
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _categoryKindMeta =
+      const VerificationMeta('categoryKind');
+  @override
+  late final GeneratedColumn<String> categoryKind = GeneratedColumn<String>(
+      'category_kind', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('EXPENSE'));
   static const VerificationMeta _iconKeyMeta =
       const VerificationMeta('iconKey');
   @override
@@ -1986,6 +3211,7 @@ class $BudgetCategoriesTable extends BudgetCategories
         name,
         priority,
         monthlyLimit,
+        categoryKind,
         iconKey,
         sortOrder,
         isActive,
@@ -2034,6 +3260,12 @@ class $BudgetCategoriesTable extends BudgetCategories
           monthlyLimit.isAcceptableOrUnknown(
               data['monthly_limit']!, _monthlyLimitMeta));
     }
+    if (data.containsKey('category_kind')) {
+      context.handle(
+          _categoryKindMeta,
+          categoryKind.isAcceptableOrUnknown(
+              data['category_kind']!, _categoryKindMeta));
+    }
     if (data.containsKey('icon_key')) {
       context.handle(_iconKeyMeta,
           iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta));
@@ -2077,6 +3309,8 @@ class $BudgetCategoriesTable extends BudgetCategories
           .read(DriftSqlType.int, data['${effectivePrefix}priority'])!,
       monthlyLimit: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}monthly_limit'])!,
+      categoryKind: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_kind'])!,
       iconKey: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}icon_key'])!,
       sortOrder: attachedDatabase.typeMapping
@@ -2104,6 +3338,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
   final String name;
   final int priority;
   final int monthlyLimit;
+  final String categoryKind;
   final String iconKey;
   final int sortOrder;
   final bool isActive;
@@ -2116,6 +3351,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       required this.name,
       required this.priority,
       required this.monthlyLimit,
+      required this.categoryKind,
       required this.iconKey,
       required this.sortOrder,
       required this.isActive,
@@ -2130,6 +3366,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
     map['name'] = Variable<String>(name);
     map['priority'] = Variable<int>(priority);
     map['monthly_limit'] = Variable<int>(monthlyLimit);
+    map['category_kind'] = Variable<String>(categoryKind);
     map['icon_key'] = Variable<String>(iconKey);
     map['sort_order'] = Variable<int>(sortOrder);
     map['is_active'] = Variable<bool>(isActive);
@@ -2148,6 +3385,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       name: Value(name),
       priority: Value(priority),
       monthlyLimit: Value(monthlyLimit),
+      categoryKind: Value(categoryKind),
       iconKey: Value(iconKey),
       sortOrder: Value(sortOrder),
       isActive: Value(isActive),
@@ -2168,6 +3406,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       name: serializer.fromJson<String>(json['name']),
       priority: serializer.fromJson<int>(json['priority']),
       monthlyLimit: serializer.fromJson<int>(json['monthlyLimit']),
+      categoryKind: serializer.fromJson<String>(json['categoryKind']),
       iconKey: serializer.fromJson<String>(json['iconKey']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isActive: serializer.fromJson<bool>(json['isActive']),
@@ -2185,6 +3424,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       'name': serializer.toJson<String>(name),
       'priority': serializer.toJson<int>(priority),
       'monthlyLimit': serializer.toJson<int>(monthlyLimit),
+      'categoryKind': serializer.toJson<String>(categoryKind),
       'iconKey': serializer.toJson<String>(iconKey),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'isActive': serializer.toJson<bool>(isActive),
@@ -2200,6 +3440,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           String? name,
           int? priority,
           int? monthlyLimit,
+          String? categoryKind,
           String? iconKey,
           int? sortOrder,
           bool? isActive,
@@ -2212,6 +3453,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
         name: name ?? this.name,
         priority: priority ?? this.priority,
         monthlyLimit: monthlyLimit ?? this.monthlyLimit,
+        categoryKind: categoryKind ?? this.categoryKind,
         iconKey: iconKey ?? this.iconKey,
         sortOrder: sortOrder ?? this.sortOrder,
         isActive: isActive ?? this.isActive,
@@ -2229,6 +3471,9 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       monthlyLimit: data.monthlyLimit.present
           ? data.monthlyLimit.value
           : this.monthlyLimit,
+      categoryKind: data.categoryKind.present
+          ? data.categoryKind.value
+          : this.categoryKind,
       iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
@@ -2246,6 +3491,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           ..write('name: $name, ')
           ..write('priority: $priority, ')
           ..write('monthlyLimit: $monthlyLimit, ')
+          ..write('categoryKind: $categoryKind, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
@@ -2257,8 +3503,19 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
   }
 
   @override
-  int get hashCode => Object.hash(id, householdId, name, priority, monthlyLimit,
-      iconKey, sortOrder, isActive, createdAt, updatedAt, deletedAt);
+  int get hashCode => Object.hash(
+      id,
+      householdId,
+      name,
+      priority,
+      monthlyLimit,
+      categoryKind,
+      iconKey,
+      sortOrder,
+      isActive,
+      createdAt,
+      updatedAt,
+      deletedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2268,6 +3525,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           other.name == this.name &&
           other.priority == this.priority &&
           other.monthlyLimit == this.monthlyLimit &&
+          other.categoryKind == this.categoryKind &&
           other.iconKey == this.iconKey &&
           other.sortOrder == this.sortOrder &&
           other.isActive == this.isActive &&
@@ -2282,6 +3540,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
   final Value<String> name;
   final Value<int> priority;
   final Value<int> monthlyLimit;
+  final Value<String> categoryKind;
   final Value<String> iconKey;
   final Value<int> sortOrder;
   final Value<bool> isActive;
@@ -2295,6 +3554,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     this.name = const Value.absent(),
     this.priority = const Value.absent(),
     this.monthlyLimit = const Value.absent(),
+    this.categoryKind = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -2309,6 +3569,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     required String name,
     required int priority,
     this.monthlyLimit = const Value.absent(),
+    this.categoryKind = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -2326,6 +3587,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     Expression<String>? name,
     Expression<int>? priority,
     Expression<int>? monthlyLimit,
+    Expression<String>? categoryKind,
     Expression<String>? iconKey,
     Expression<int>? sortOrder,
     Expression<bool>? isActive,
@@ -2340,6 +3602,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       if (name != null) 'name': name,
       if (priority != null) 'priority': priority,
       if (monthlyLimit != null) 'monthly_limit': monthlyLimit,
+      if (categoryKind != null) 'category_kind': categoryKind,
       if (iconKey != null) 'icon_key': iconKey,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (isActive != null) 'is_active': isActive,
@@ -2356,6 +3619,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       Value<String>? name,
       Value<int>? priority,
       Value<int>? monthlyLimit,
+      Value<String>? categoryKind,
       Value<String>? iconKey,
       Value<int>? sortOrder,
       Value<bool>? isActive,
@@ -2369,6 +3633,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       name: name ?? this.name,
       priority: priority ?? this.priority,
       monthlyLimit: monthlyLimit ?? this.monthlyLimit,
+      categoryKind: categoryKind ?? this.categoryKind,
       iconKey: iconKey ?? this.iconKey,
       sortOrder: sortOrder ?? this.sortOrder,
       isActive: isActive ?? this.isActive,
@@ -2396,6 +3661,9 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     }
     if (monthlyLimit.present) {
       map['monthly_limit'] = Variable<int>(monthlyLimit.value);
+    }
+    if (categoryKind.present) {
+      map['category_kind'] = Variable<String>(categoryKind.value);
     }
     if (iconKey.present) {
       map['icon_key'] = Variable<String>(iconKey.value);
@@ -2429,6 +3697,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
           ..write('name: $name, ')
           ..write('priority: $priority, ')
           ..write('monthlyLimit: $monthlyLimit, ')
+          ..write('categoryKind: $categoryKind, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
@@ -2474,6 +3743,28 @@ class $BillTemplatesTable extends BillTemplates
   @override
   late final GeneratedColumn<int> estimatedAmount = GeneratedColumn<int>(
       'estimated_amount', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _billKindMeta =
+      const VerificationMeta('billKind');
+  @override
+  late final GeneratedColumn<String> billKind = GeneratedColumn<String>(
+      'bill_kind', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('REGULAR'));
+  static const VerificationMeta _totalPayoffAmountMeta =
+      const VerificationMeta('totalPayoffAmount');
+  @override
+  late final GeneratedColumn<int> totalPayoffAmount = GeneratedColumn<int>(
+      'total_payoff_amount', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _paidTotalAmountMeta =
+      const VerificationMeta('paidTotalAmount');
+  @override
+  late final GeneratedColumn<int> paidTotalAmount = GeneratedColumn<int>(
+      'paid_total_amount', aliasedName, false,
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
@@ -2555,6 +3846,9 @@ class $BillTemplatesTable extends BillTemplates
         categoryId,
         title,
         estimatedAmount,
+        billKind,
+        totalPayoffAmount,
+        paidTotalAmount,
         scheduleType,
         dueDay,
         dueWeekday,
@@ -2606,6 +3900,22 @@ class $BillTemplatesTable extends BillTemplates
           _estimatedAmountMeta,
           estimatedAmount.isAcceptableOrUnknown(
               data['estimated_amount']!, _estimatedAmountMeta));
+    }
+    if (data.containsKey('bill_kind')) {
+      context.handle(_billKindMeta,
+          billKind.isAcceptableOrUnknown(data['bill_kind']!, _billKindMeta));
+    }
+    if (data.containsKey('total_payoff_amount')) {
+      context.handle(
+          _totalPayoffAmountMeta,
+          totalPayoffAmount.isAcceptableOrUnknown(
+              data['total_payoff_amount']!, _totalPayoffAmountMeta));
+    }
+    if (data.containsKey('paid_total_amount')) {
+      context.handle(
+          _paidTotalAmountMeta,
+          paidTotalAmount.isAcceptableOrUnknown(
+              data['paid_total_amount']!, _paidTotalAmountMeta));
     }
     if (data.containsKey('schedule_type')) {
       context.handle(
@@ -2676,6 +3986,12 @@ class $BillTemplatesTable extends BillTemplates
           .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
       estimatedAmount: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}estimated_amount'])!,
+      billKind: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}bill_kind'])!,
+      totalPayoffAmount: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}total_payoff_amount']),
+      paidTotalAmount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}paid_total_amount'])!,
       scheduleType: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}schedule_type'])!,
       dueDay: attachedDatabase.typeMapping
@@ -2711,6 +4027,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
   final String? categoryId;
   final String title;
   final int estimatedAmount;
+  final String billKind;
+  final int? totalPayoffAmount;
+  final int paidTotalAmount;
   final String scheduleType;
   final int? dueDay;
   final int? dueWeekday;
@@ -2727,6 +4046,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
       this.categoryId,
       required this.title,
       required this.estimatedAmount,
+      required this.billKind,
+      this.totalPayoffAmount,
+      required this.paidTotalAmount,
       required this.scheduleType,
       this.dueDay,
       this.dueWeekday,
@@ -2747,6 +4069,11 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
     }
     map['title'] = Variable<String>(title);
     map['estimated_amount'] = Variable<int>(estimatedAmount);
+    map['bill_kind'] = Variable<String>(billKind);
+    if (!nullToAbsent || totalPayoffAmount != null) {
+      map['total_payoff_amount'] = Variable<int>(totalPayoffAmount);
+    }
+    map['paid_total_amount'] = Variable<int>(paidTotalAmount);
     map['schedule_type'] = Variable<String>(scheduleType);
     if (!nullToAbsent || dueDay != null) {
       map['due_day'] = Variable<int>(dueDay);
@@ -2777,6 +4104,11 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
           : Value(categoryId),
       title: Value(title),
       estimatedAmount: Value(estimatedAmount),
+      billKind: Value(billKind),
+      totalPayoffAmount: totalPayoffAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalPayoffAmount),
+      paidTotalAmount: Value(paidTotalAmount),
       scheduleType: Value(scheduleType),
       dueDay:
           dueDay == null && nullToAbsent ? const Value.absent() : Value(dueDay),
@@ -2806,6 +4138,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       title: serializer.fromJson<String>(json['title']),
       estimatedAmount: serializer.fromJson<int>(json['estimatedAmount']),
+      billKind: serializer.fromJson<String>(json['billKind']),
+      totalPayoffAmount: serializer.fromJson<int?>(json['totalPayoffAmount']),
+      paidTotalAmount: serializer.fromJson<int>(json['paidTotalAmount']),
       scheduleType: serializer.fromJson<String>(json['scheduleType']),
       dueDay: serializer.fromJson<int?>(json['dueDay']),
       dueWeekday: serializer.fromJson<int?>(json['dueWeekday']),
@@ -2827,6 +4162,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
       'categoryId': serializer.toJson<String?>(categoryId),
       'title': serializer.toJson<String>(title),
       'estimatedAmount': serializer.toJson<int>(estimatedAmount),
+      'billKind': serializer.toJson<String>(billKind),
+      'totalPayoffAmount': serializer.toJson<int?>(totalPayoffAmount),
+      'paidTotalAmount': serializer.toJson<int>(paidTotalAmount),
       'scheduleType': serializer.toJson<String>(scheduleType),
       'dueDay': serializer.toJson<int?>(dueDay),
       'dueWeekday': serializer.toJson<int?>(dueWeekday),
@@ -2846,6 +4184,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
           Value<String?> categoryId = const Value.absent(),
           String? title,
           int? estimatedAmount,
+          String? billKind,
+          Value<int?> totalPayoffAmount = const Value.absent(),
+          int? paidTotalAmount,
           String? scheduleType,
           Value<int?> dueDay = const Value.absent(),
           Value<int?> dueWeekday = const Value.absent(),
@@ -2862,6 +4203,11 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
         categoryId: categoryId.present ? categoryId.value : this.categoryId,
         title: title ?? this.title,
         estimatedAmount: estimatedAmount ?? this.estimatedAmount,
+        billKind: billKind ?? this.billKind,
+        totalPayoffAmount: totalPayoffAmount.present
+            ? totalPayoffAmount.value
+            : this.totalPayoffAmount,
+        paidTotalAmount: paidTotalAmount ?? this.paidTotalAmount,
         scheduleType: scheduleType ?? this.scheduleType,
         dueDay: dueDay.present ? dueDay.value : this.dueDay,
         dueWeekday: dueWeekday.present ? dueWeekday.value : this.dueWeekday,
@@ -2884,6 +4230,13 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
       estimatedAmount: data.estimatedAmount.present
           ? data.estimatedAmount.value
           : this.estimatedAmount,
+      billKind: data.billKind.present ? data.billKind.value : this.billKind,
+      totalPayoffAmount: data.totalPayoffAmount.present
+          ? data.totalPayoffAmount.value
+          : this.totalPayoffAmount,
+      paidTotalAmount: data.paidTotalAmount.present
+          ? data.paidTotalAmount.value
+          : this.paidTotalAmount,
       scheduleType: data.scheduleType.present
           ? data.scheduleType.value
           : this.scheduleType,
@@ -2912,6 +4265,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
           ..write('categoryId: $categoryId, ')
           ..write('title: $title, ')
           ..write('estimatedAmount: $estimatedAmount, ')
+          ..write('billKind: $billKind, ')
+          ..write('totalPayoffAmount: $totalPayoffAmount, ')
+          ..write('paidTotalAmount: $paidTotalAmount, ')
           ..write('scheduleType: $scheduleType, ')
           ..write('dueDay: $dueDay, ')
           ..write('dueWeekday: $dueWeekday, ')
@@ -2933,6 +4289,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
       categoryId,
       title,
       estimatedAmount,
+      billKind,
+      totalPayoffAmount,
+      paidTotalAmount,
       scheduleType,
       dueDay,
       dueWeekday,
@@ -2952,6 +4311,9 @@ class BillTemplate extends DataClass implements Insertable<BillTemplate> {
           other.categoryId == this.categoryId &&
           other.title == this.title &&
           other.estimatedAmount == this.estimatedAmount &&
+          other.billKind == this.billKind &&
+          other.totalPayoffAmount == this.totalPayoffAmount &&
+          other.paidTotalAmount == this.paidTotalAmount &&
           other.scheduleType == this.scheduleType &&
           other.dueDay == this.dueDay &&
           other.dueWeekday == this.dueWeekday &&
@@ -2970,6 +4332,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
   final Value<String?> categoryId;
   final Value<String> title;
   final Value<int> estimatedAmount;
+  final Value<String> billKind;
+  final Value<int?> totalPayoffAmount;
+  final Value<int> paidTotalAmount;
   final Value<String> scheduleType;
   final Value<int?> dueDay;
   final Value<int?> dueWeekday;
@@ -2987,6 +4352,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
     this.categoryId = const Value.absent(),
     this.title = const Value.absent(),
     this.estimatedAmount = const Value.absent(),
+    this.billKind = const Value.absent(),
+    this.totalPayoffAmount = const Value.absent(),
+    this.paidTotalAmount = const Value.absent(),
     this.scheduleType = const Value.absent(),
     this.dueDay = const Value.absent(),
     this.dueWeekday = const Value.absent(),
@@ -3005,6 +4373,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
     this.categoryId = const Value.absent(),
     required String title,
     this.estimatedAmount = const Value.absent(),
+    this.billKind = const Value.absent(),
+    this.totalPayoffAmount = const Value.absent(),
+    this.paidTotalAmount = const Value.absent(),
     required String scheduleType,
     this.dueDay = const Value.absent(),
     this.dueWeekday = const Value.absent(),
@@ -3026,6 +4397,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
     Expression<String>? categoryId,
     Expression<String>? title,
     Expression<int>? estimatedAmount,
+    Expression<String>? billKind,
+    Expression<int>? totalPayoffAmount,
+    Expression<int>? paidTotalAmount,
     Expression<String>? scheduleType,
     Expression<int>? dueDay,
     Expression<int>? dueWeekday,
@@ -3044,6 +4418,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
       if (categoryId != null) 'category_id': categoryId,
       if (title != null) 'title': title,
       if (estimatedAmount != null) 'estimated_amount': estimatedAmount,
+      if (billKind != null) 'bill_kind': billKind,
+      if (totalPayoffAmount != null) 'total_payoff_amount': totalPayoffAmount,
+      if (paidTotalAmount != null) 'paid_total_amount': paidTotalAmount,
       if (scheduleType != null) 'schedule_type': scheduleType,
       if (dueDay != null) 'due_day': dueDay,
       if (dueWeekday != null) 'due_weekday': dueWeekday,
@@ -3064,6 +4441,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
       Value<String?>? categoryId,
       Value<String>? title,
       Value<int>? estimatedAmount,
+      Value<String>? billKind,
+      Value<int?>? totalPayoffAmount,
+      Value<int>? paidTotalAmount,
       Value<String>? scheduleType,
       Value<int?>? dueDay,
       Value<int?>? dueWeekday,
@@ -3081,6 +4461,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
       categoryId: categoryId ?? this.categoryId,
       title: title ?? this.title,
       estimatedAmount: estimatedAmount ?? this.estimatedAmount,
+      billKind: billKind ?? this.billKind,
+      totalPayoffAmount: totalPayoffAmount ?? this.totalPayoffAmount,
+      paidTotalAmount: paidTotalAmount ?? this.paidTotalAmount,
       scheduleType: scheduleType ?? this.scheduleType,
       dueDay: dueDay ?? this.dueDay,
       dueWeekday: dueWeekday ?? this.dueWeekday,
@@ -3112,6 +4495,15 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
     }
     if (estimatedAmount.present) {
       map['estimated_amount'] = Variable<int>(estimatedAmount.value);
+    }
+    if (billKind.present) {
+      map['bill_kind'] = Variable<String>(billKind.value);
+    }
+    if (totalPayoffAmount.present) {
+      map['total_payoff_amount'] = Variable<int>(totalPayoffAmount.value);
+    }
+    if (paidTotalAmount.present) {
+      map['paid_total_amount'] = Variable<int>(paidTotalAmount.value);
     }
     if (scheduleType.present) {
       map['schedule_type'] = Variable<String>(scheduleType.value);
@@ -3157,6 +4549,9 @@ class BillTemplatesCompanion extends UpdateCompanion<BillTemplate> {
           ..write('categoryId: $categoryId, ')
           ..write('title: $title, ')
           ..write('estimatedAmount: $estimatedAmount, ')
+          ..write('billKind: $billKind, ')
+          ..write('totalPayoffAmount: $totalPayoffAmount, ')
+          ..write('paidTotalAmount: $paidTotalAmount, ')
           ..write('scheduleType: $scheduleType, ')
           ..write('dueDay: $dueDay, ')
           ..write('dueWeekday: $dueWeekday, ')
@@ -3928,6 +5323,18 @@ class $TransactionsTable extends Transactions
   late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
       'category_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _toAccountIdMeta =
+      const VerificationMeta('toAccountId');
+  @override
+  late final GeneratedColumn<String> toAccountId = GeneratedColumn<String>(
+      'to_account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _billInstanceIdMeta =
       const VerificationMeta('billInstanceId');
   @override
@@ -3953,6 +5360,12 @@ class $TransactionsTable extends Transactions
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       defaultValue: const Constant(''));
+  static const VerificationMeta _receiptPathMeta =
+      const VerificationMeta('receiptPath');
+  @override
+  late final GeneratedColumn<String> receiptPath = GeneratedColumn<String>(
+      'receipt_path', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _occurredAtMeta =
       const VerificationMeta('occurredAt');
   @override
@@ -3998,10 +5411,13 @@ class $TransactionsTable extends Transactions
         id,
         householdId,
         categoryId,
+        accountId,
+        toAccountId,
         billInstanceId,
         txType,
         amount,
         note,
+        receiptPath,
         occurredAt,
         mutationId,
         createdBy,
@@ -4038,6 +5454,16 @@ class $TransactionsTable extends Transactions
           categoryId.isAcceptableOrUnknown(
               data['category_id']!, _categoryIdMeta));
     }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    }
+    if (data.containsKey('to_account_id')) {
+      context.handle(
+          _toAccountIdMeta,
+          toAccountId.isAcceptableOrUnknown(
+              data['to_account_id']!, _toAccountIdMeta));
+    }
     if (data.containsKey('bill_instance_id')) {
       context.handle(
           _billInstanceIdMeta,
@@ -4057,6 +5483,12 @@ class $TransactionsTable extends Transactions
     if (data.containsKey('note')) {
       context.handle(
           _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('receipt_path')) {
+      context.handle(
+          _receiptPathMeta,
+          receiptPath.isAcceptableOrUnknown(
+              data['receipt_path']!, _receiptPathMeta));
     }
     if (data.containsKey('occurred_at')) {
       context.handle(
@@ -4103,6 +5535,10 @@ class $TransactionsTable extends Transactions
           .read(DriftSqlType.string, data['${effectivePrefix}household_id'])!,
       categoryId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id']),
+      toAccountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}to_account_id']),
       billInstanceId: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}bill_instance_id']),
       txType: attachedDatabase.typeMapping
@@ -4111,6 +5547,8 @@ class $TransactionsTable extends Transactions
           .read(DriftSqlType.int, data['${effectivePrefix}amount'])!,
       note: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}note'])!,
+      receiptPath: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}receipt_path']),
       occurredAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}occurred_at'])!,
       mutationId: attachedDatabase.typeMapping
@@ -4136,10 +5574,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final String id;
   final String householdId;
   final String? categoryId;
+  final String? accountId;
+  final String? toAccountId;
   final String? billInstanceId;
   final String txType;
   final int amount;
   final String note;
+  final String? receiptPath;
   final DateTime occurredAt;
   final String? mutationId;
   final String? createdBy;
@@ -4150,10 +5591,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       {required this.id,
       required this.householdId,
       this.categoryId,
+      this.accountId,
+      this.toAccountId,
       this.billInstanceId,
       required this.txType,
       required this.amount,
       required this.note,
+      this.receiptPath,
       required this.occurredAt,
       this.mutationId,
       this.createdBy,
@@ -4168,12 +5612,21 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<String>(categoryId);
     }
+    if (!nullToAbsent || accountId != null) {
+      map['account_id'] = Variable<String>(accountId);
+    }
+    if (!nullToAbsent || toAccountId != null) {
+      map['to_account_id'] = Variable<String>(toAccountId);
+    }
     if (!nullToAbsent || billInstanceId != null) {
       map['bill_instance_id'] = Variable<String>(billInstanceId);
     }
     map['tx_type'] = Variable<String>(txType);
     map['amount'] = Variable<int>(amount);
     map['note'] = Variable<String>(note);
+    if (!nullToAbsent || receiptPath != null) {
+      map['receipt_path'] = Variable<String>(receiptPath);
+    }
     map['occurred_at'] = Variable<DateTime>(occurredAt);
     if (!nullToAbsent || mutationId != null) {
       map['mutation_id'] = Variable<String>(mutationId);
@@ -4196,12 +5649,21 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
+      accountId: accountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountId),
+      toAccountId: toAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toAccountId),
       billInstanceId: billInstanceId == null && nullToAbsent
           ? const Value.absent()
           : Value(billInstanceId),
       txType: Value(txType),
       amount: Value(amount),
       note: Value(note),
+      receiptPath: receiptPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receiptPath),
       occurredAt: Value(occurredAt),
       mutationId: mutationId == null && nullToAbsent
           ? const Value.absent()
@@ -4224,10 +5686,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       id: serializer.fromJson<String>(json['id']),
       householdId: serializer.fromJson<String>(json['householdId']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
+      accountId: serializer.fromJson<String?>(json['accountId']),
+      toAccountId: serializer.fromJson<String?>(json['toAccountId']),
       billInstanceId: serializer.fromJson<String?>(json['billInstanceId']),
       txType: serializer.fromJson<String>(json['txType']),
       amount: serializer.fromJson<int>(json['amount']),
       note: serializer.fromJson<String>(json['note']),
+      receiptPath: serializer.fromJson<String?>(json['receiptPath']),
       occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
       mutationId: serializer.fromJson<String?>(json['mutationId']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
@@ -4243,10 +5708,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'id': serializer.toJson<String>(id),
       'householdId': serializer.toJson<String>(householdId),
       'categoryId': serializer.toJson<String?>(categoryId),
+      'accountId': serializer.toJson<String?>(accountId),
+      'toAccountId': serializer.toJson<String?>(toAccountId),
       'billInstanceId': serializer.toJson<String?>(billInstanceId),
       'txType': serializer.toJson<String>(txType),
       'amount': serializer.toJson<int>(amount),
       'note': serializer.toJson<String>(note),
+      'receiptPath': serializer.toJson<String?>(receiptPath),
       'occurredAt': serializer.toJson<DateTime>(occurredAt),
       'mutationId': serializer.toJson<String?>(mutationId),
       'createdBy': serializer.toJson<String?>(createdBy),
@@ -4260,10 +5728,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           {String? id,
           String? householdId,
           Value<String?> categoryId = const Value.absent(),
+          Value<String?> accountId = const Value.absent(),
+          Value<String?> toAccountId = const Value.absent(),
           Value<String?> billInstanceId = const Value.absent(),
           String? txType,
           int? amount,
           String? note,
+          Value<String?> receiptPath = const Value.absent(),
           DateTime? occurredAt,
           Value<String?> mutationId = const Value.absent(),
           Value<String?> createdBy = const Value.absent(),
@@ -4274,11 +5745,14 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         id: id ?? this.id,
         householdId: householdId ?? this.householdId,
         categoryId: categoryId.present ? categoryId.value : this.categoryId,
+        accountId: accountId.present ? accountId.value : this.accountId,
+        toAccountId: toAccountId.present ? toAccountId.value : this.toAccountId,
         billInstanceId:
             billInstanceId.present ? billInstanceId.value : this.billInstanceId,
         txType: txType ?? this.txType,
         amount: amount ?? this.amount,
         note: note ?? this.note,
+        receiptPath: receiptPath.present ? receiptPath.value : this.receiptPath,
         occurredAt: occurredAt ?? this.occurredAt,
         mutationId: mutationId.present ? mutationId.value : this.mutationId,
         createdBy: createdBy.present ? createdBy.value : this.createdBy,
@@ -4293,12 +5767,17 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           data.householdId.present ? data.householdId.value : this.householdId,
       categoryId:
           data.categoryId.present ? data.categoryId.value : this.categoryId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      toAccountId:
+          data.toAccountId.present ? data.toAccountId.value : this.toAccountId,
       billInstanceId: data.billInstanceId.present
           ? data.billInstanceId.value
           : this.billInstanceId,
       txType: data.txType.present ? data.txType.value : this.txType,
       amount: data.amount.present ? data.amount.value : this.amount,
       note: data.note.present ? data.note.value : this.note,
+      receiptPath:
+          data.receiptPath.present ? data.receiptPath.value : this.receiptPath,
       occurredAt:
           data.occurredAt.present ? data.occurredAt.value : this.occurredAt,
       mutationId:
@@ -4316,10 +5795,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('categoryId: $categoryId, ')
+          ..write('accountId: $accountId, ')
+          ..write('toAccountId: $toAccountId, ')
           ..write('billInstanceId: $billInstanceId, ')
           ..write('txType: $txType, ')
           ..write('amount: $amount, ')
           ..write('note: $note, ')
+          ..write('receiptPath: $receiptPath, ')
           ..write('occurredAt: $occurredAt, ')
           ..write('mutationId: $mutationId, ')
           ..write('createdBy: $createdBy, ')
@@ -4335,10 +5817,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       id,
       householdId,
       categoryId,
+      accountId,
+      toAccountId,
       billInstanceId,
       txType,
       amount,
       note,
+      receiptPath,
       occurredAt,
       mutationId,
       createdBy,
@@ -4352,10 +5837,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.id == this.id &&
           other.householdId == this.householdId &&
           other.categoryId == this.categoryId &&
+          other.accountId == this.accountId &&
+          other.toAccountId == this.toAccountId &&
           other.billInstanceId == this.billInstanceId &&
           other.txType == this.txType &&
           other.amount == this.amount &&
           other.note == this.note &&
+          other.receiptPath == this.receiptPath &&
           other.occurredAt == this.occurredAt &&
           other.mutationId == this.mutationId &&
           other.createdBy == this.createdBy &&
@@ -4368,10 +5856,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String> id;
   final Value<String> householdId;
   final Value<String?> categoryId;
+  final Value<String?> accountId;
+  final Value<String?> toAccountId;
   final Value<String?> billInstanceId;
   final Value<String> txType;
   final Value<int> amount;
   final Value<String> note;
+  final Value<String?> receiptPath;
   final Value<DateTime> occurredAt;
   final Value<String?> mutationId;
   final Value<String?> createdBy;
@@ -4383,10 +5874,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.id = const Value.absent(),
     this.householdId = const Value.absent(),
     this.categoryId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.toAccountId = const Value.absent(),
     this.billInstanceId = const Value.absent(),
     this.txType = const Value.absent(),
     this.amount = const Value.absent(),
     this.note = const Value.absent(),
+    this.receiptPath = const Value.absent(),
     this.occurredAt = const Value.absent(),
     this.mutationId = const Value.absent(),
     this.createdBy = const Value.absent(),
@@ -4399,10 +5893,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required String id,
     required String householdId,
     this.categoryId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.toAccountId = const Value.absent(),
     this.billInstanceId = const Value.absent(),
     this.txType = const Value.absent(),
     required int amount,
     this.note = const Value.absent(),
+    this.receiptPath = const Value.absent(),
     required DateTime occurredAt,
     this.mutationId = const Value.absent(),
     this.createdBy = const Value.absent(),
@@ -4418,10 +5915,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? id,
     Expression<String>? householdId,
     Expression<String>? categoryId,
+    Expression<String>? accountId,
+    Expression<String>? toAccountId,
     Expression<String>? billInstanceId,
     Expression<String>? txType,
     Expression<int>? amount,
     Expression<String>? note,
+    Expression<String>? receiptPath,
     Expression<DateTime>? occurredAt,
     Expression<String>? mutationId,
     Expression<String>? createdBy,
@@ -4434,10 +5934,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (id != null) 'id': id,
       if (householdId != null) 'household_id': householdId,
       if (categoryId != null) 'category_id': categoryId,
+      if (accountId != null) 'account_id': accountId,
+      if (toAccountId != null) 'to_account_id': toAccountId,
       if (billInstanceId != null) 'bill_instance_id': billInstanceId,
       if (txType != null) 'tx_type': txType,
       if (amount != null) 'amount': amount,
       if (note != null) 'note': note,
+      if (receiptPath != null) 'receipt_path': receiptPath,
       if (occurredAt != null) 'occurred_at': occurredAt,
       if (mutationId != null) 'mutation_id': mutationId,
       if (createdBy != null) 'created_by': createdBy,
@@ -4452,10 +5955,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       {Value<String>? id,
       Value<String>? householdId,
       Value<String?>? categoryId,
+      Value<String?>? accountId,
+      Value<String?>? toAccountId,
       Value<String?>? billInstanceId,
       Value<String>? txType,
       Value<int>? amount,
       Value<String>? note,
+      Value<String?>? receiptPath,
       Value<DateTime>? occurredAt,
       Value<String?>? mutationId,
       Value<String?>? createdBy,
@@ -4467,10 +5973,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       id: id ?? this.id,
       householdId: householdId ?? this.householdId,
       categoryId: categoryId ?? this.categoryId,
+      accountId: accountId ?? this.accountId,
+      toAccountId: toAccountId ?? this.toAccountId,
       billInstanceId: billInstanceId ?? this.billInstanceId,
       txType: txType ?? this.txType,
       amount: amount ?? this.amount,
       note: note ?? this.note,
+      receiptPath: receiptPath ?? this.receiptPath,
       occurredAt: occurredAt ?? this.occurredAt,
       mutationId: mutationId ?? this.mutationId,
       createdBy: createdBy ?? this.createdBy,
@@ -4493,6 +6002,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (categoryId.present) {
       map['category_id'] = Variable<String>(categoryId.value);
     }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (toAccountId.present) {
+      map['to_account_id'] = Variable<String>(toAccountId.value);
+    }
     if (billInstanceId.present) {
       map['bill_instance_id'] = Variable<String>(billInstanceId.value);
     }
@@ -4504,6 +6019,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     }
     if (note.present) {
       map['note'] = Variable<String>(note.value);
+    }
+    if (receiptPath.present) {
+      map['receipt_path'] = Variable<String>(receiptPath.value);
     }
     if (occurredAt.present) {
       map['occurred_at'] = Variable<DateTime>(occurredAt.value);
@@ -4535,10 +6053,13 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('id: $id, ')
           ..write('householdId: $householdId, ')
           ..write('categoryId: $categoryId, ')
+          ..write('accountId: $accountId, ')
+          ..write('toAccountId: $toAccountId, ')
           ..write('billInstanceId: $billInstanceId, ')
           ..write('txType: $txType, ')
           ..write('amount: $amount, ')
           ..write('note: $note, ')
+          ..write('receiptPath: $receiptPath, ')
           ..write('occurredAt: $occurredAt, ')
           ..write('mutationId: $mutationId, ')
           ..write('createdBy: $createdBy, ')
@@ -5779,6 +7300,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $HouseholdsTable households = $HouseholdsTable(this);
   late final $HouseholdMembersTable householdMembers =
       $HouseholdMembersTable(this);
+  late final $FundingAccountsTable fundingAccounts =
+      $FundingAccountsTable(this);
+  late final $AssetHoldingsTable assetHoldings = $AssetHoldingsTable(this);
   late final $IncomeSourcesTable incomeSources = $IncomeSourcesTable(this);
   late final $IncomeEntriesTable incomeEntries = $IncomeEntriesTable(this);
   late final $BudgetCategoriesTable budgetCategories =
@@ -5808,6 +7332,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
         households,
         householdMembers,
+        fundingAccounts,
+        assetHoldings,
         incomeSources,
         incomeEntries,
         budgetCategories,
@@ -6208,6 +7734,565 @@ typedef $$HouseholdMembersTableProcessedTableManager = ProcessedTableManager<
     ),
     HouseholdMember,
     PrefetchHooks Function()>;
+typedef $$FundingAccountsTableCreateCompanionBuilder = FundingAccountsCompanion
+    Function({
+  required String id,
+  required String householdId,
+  required String name,
+  Value<String> accountType,
+  Value<String> purpose,
+  Value<int> balance,
+  Value<String> iconKey,
+  Value<int> sortOrder,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<DateTime?> deletedAt,
+  Value<int> rowid,
+});
+typedef $$FundingAccountsTableUpdateCompanionBuilder = FundingAccountsCompanion
+    Function({
+  Value<String> id,
+  Value<String> householdId,
+  Value<String> name,
+  Value<String> accountType,
+  Value<String> purpose,
+  Value<int> balance,
+  Value<String> iconKey,
+  Value<int> sortOrder,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<DateTime?> deletedAt,
+  Value<int> rowid,
+});
+
+class $$FundingAccountsTableFilterComposer
+    extends Composer<_$AppDatabase, $FundingAccountsTable> {
+  $$FundingAccountsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get purpose => $composableBuilder(
+      column: $table.purpose, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get balance => $composableBuilder(
+      column: $table.balance, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get iconKey => $composableBuilder(
+      column: $table.iconKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$FundingAccountsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FundingAccountsTable> {
+  $$FundingAccountsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get purpose => $composableBuilder(
+      column: $table.purpose, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get balance => $composableBuilder(
+      column: $table.balance, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get iconKey => $composableBuilder(
+      column: $table.iconKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$FundingAccountsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FundingAccountsTable> {
+  $$FundingAccountsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => column);
+
+  GeneratedColumn<String> get purpose =>
+      $composableBuilder(column: $table.purpose, builder: (column) => column);
+
+  GeneratedColumn<int> get balance =>
+      $composableBuilder(column: $table.balance, builder: (column) => column);
+
+  GeneratedColumn<String> get iconKey =>
+      $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$FundingAccountsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $FundingAccountsTable,
+    FundingAccount,
+    $$FundingAccountsTableFilterComposer,
+    $$FundingAccountsTableOrderingComposer,
+    $$FundingAccountsTableAnnotationComposer,
+    $$FundingAccountsTableCreateCompanionBuilder,
+    $$FundingAccountsTableUpdateCompanionBuilder,
+    (
+      FundingAccount,
+      BaseReferences<_$AppDatabase, $FundingAccountsTable, FundingAccount>
+    ),
+    FundingAccount,
+    PrefetchHooks Function()> {
+  $$FundingAccountsTableTableManager(
+      _$AppDatabase db, $FundingAccountsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FundingAccountsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FundingAccountsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FundingAccountsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> householdId = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String> accountType = const Value.absent(),
+            Value<String> purpose = const Value.absent(),
+            Value<int> balance = const Value.absent(),
+            Value<String> iconKey = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FundingAccountsCompanion(
+            id: id,
+            householdId: householdId,
+            name: name,
+            accountType: accountType,
+            purpose: purpose,
+            balance: balance,
+            iconKey: iconKey,
+            sortOrder: sortOrder,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String householdId,
+            required String name,
+            Value<String> accountType = const Value.absent(),
+            Value<String> purpose = const Value.absent(),
+            Value<int> balance = const Value.absent(),
+            Value<String> iconKey = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FundingAccountsCompanion.insert(
+            id: id,
+            householdId: householdId,
+            name: name,
+            accountType: accountType,
+            purpose: purpose,
+            balance: balance,
+            iconKey: iconKey,
+            sortOrder: sortOrder,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$FundingAccountsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $FundingAccountsTable,
+    FundingAccount,
+    $$FundingAccountsTableFilterComposer,
+    $$FundingAccountsTableOrderingComposer,
+    $$FundingAccountsTableAnnotationComposer,
+    $$FundingAccountsTableCreateCompanionBuilder,
+    $$FundingAccountsTableUpdateCompanionBuilder,
+    (
+      FundingAccount,
+      BaseReferences<_$AppDatabase, $FundingAccountsTable, FundingAccount>
+    ),
+    FundingAccount,
+    PrefetchHooks Function()>;
+typedef $$AssetHoldingsTableCreateCompanionBuilder = AssetHoldingsCompanion
+    Function({
+  required String id,
+  required String householdId,
+  required String name,
+  Value<String> assetType,
+  Value<String> quantityLabel,
+  Value<int> costBasis,
+  Value<int> currentValue,
+  Value<String> notes,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<DateTime?> deletedAt,
+  Value<int> rowid,
+});
+typedef $$AssetHoldingsTableUpdateCompanionBuilder = AssetHoldingsCompanion
+    Function({
+  Value<String> id,
+  Value<String> householdId,
+  Value<String> name,
+  Value<String> assetType,
+  Value<String> quantityLabel,
+  Value<int> costBasis,
+  Value<int> currentValue,
+  Value<String> notes,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<DateTime?> deletedAt,
+  Value<int> rowid,
+});
+
+class $$AssetHoldingsTableFilterComposer
+    extends Composer<_$AppDatabase, $AssetHoldingsTable> {
+  $$AssetHoldingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetType => $composableBuilder(
+      column: $table.assetType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get quantityLabel => $composableBuilder(
+      column: $table.quantityLabel, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get costBasis => $composableBuilder(
+      column: $table.costBasis, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get currentValue => $composableBuilder(
+      column: $table.currentValue, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$AssetHoldingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AssetHoldingsTable> {
+  $$AssetHoldingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetType => $composableBuilder(
+      column: $table.assetType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get quantityLabel => $composableBuilder(
+      column: $table.quantityLabel,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get costBasis => $composableBuilder(
+      column: $table.costBasis, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get currentValue => $composableBuilder(
+      column: $table.currentValue,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AssetHoldingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AssetHoldingsTable> {
+  $$AssetHoldingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get householdId => $composableBuilder(
+      column: $table.householdId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get assetType =>
+      $composableBuilder(column: $table.assetType, builder: (column) => column);
+
+  GeneratedColumn<String> get quantityLabel => $composableBuilder(
+      column: $table.quantityLabel, builder: (column) => column);
+
+  GeneratedColumn<int> get costBasis =>
+      $composableBuilder(column: $table.costBasis, builder: (column) => column);
+
+  GeneratedColumn<int> get currentValue => $composableBuilder(
+      column: $table.currentValue, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$AssetHoldingsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AssetHoldingsTable,
+    AssetHolding,
+    $$AssetHoldingsTableFilterComposer,
+    $$AssetHoldingsTableOrderingComposer,
+    $$AssetHoldingsTableAnnotationComposer,
+    $$AssetHoldingsTableCreateCompanionBuilder,
+    $$AssetHoldingsTableUpdateCompanionBuilder,
+    (
+      AssetHolding,
+      BaseReferences<_$AppDatabase, $AssetHoldingsTable, AssetHolding>
+    ),
+    AssetHolding,
+    PrefetchHooks Function()> {
+  $$AssetHoldingsTableTableManager(_$AppDatabase db, $AssetHoldingsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssetHoldingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssetHoldingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssetHoldingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> householdId = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String> assetType = const Value.absent(),
+            Value<String> quantityLabel = const Value.absent(),
+            Value<int> costBasis = const Value.absent(),
+            Value<int> currentValue = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetHoldingsCompanion(
+            id: id,
+            householdId: householdId,
+            name: name,
+            assetType: assetType,
+            quantityLabel: quantityLabel,
+            costBasis: costBasis,
+            currentValue: currentValue,
+            notes: notes,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String householdId,
+            required String name,
+            Value<String> assetType = const Value.absent(),
+            Value<String> quantityLabel = const Value.absent(),
+            Value<int> costBasis = const Value.absent(),
+            Value<int> currentValue = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetHoldingsCompanion.insert(
+            id: id,
+            householdId: householdId,
+            name: name,
+            assetType: assetType,
+            quantityLabel: quantityLabel,
+            costBasis: costBasis,
+            currentValue: currentValue,
+            notes: notes,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AssetHoldingsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AssetHoldingsTable,
+    AssetHolding,
+    $$AssetHoldingsTableFilterComposer,
+    $$AssetHoldingsTableOrderingComposer,
+    $$AssetHoldingsTableAnnotationComposer,
+    $$AssetHoldingsTableCreateCompanionBuilder,
+    $$AssetHoldingsTableUpdateCompanionBuilder,
+    (
+      AssetHolding,
+      BaseReferences<_$AppDatabase, $AssetHoldingsTable, AssetHolding>
+    ),
+    AssetHolding,
+    PrefetchHooks Function()>;
 typedef $$IncomeSourcesTableCreateCompanionBuilder = IncomeSourcesCompanion
     Function({
   required String id,
@@ -6463,6 +8548,7 @@ typedef $$IncomeEntriesTableCreateCompanionBuilder = IncomeEntriesCompanion
   required String id,
   required String householdId,
   Value<String?> sourceId,
+  Value<String?> accountId,
   required String title,
   required String incomeType,
   required String periodMonth,
@@ -6480,6 +8566,7 @@ typedef $$IncomeEntriesTableUpdateCompanionBuilder = IncomeEntriesCompanion
   Value<String> id,
   Value<String> householdId,
   Value<String?> sourceId,
+  Value<String?> accountId,
   Value<String> title,
   Value<String> incomeType,
   Value<String> periodMonth,
@@ -6510,6 +8597,9 @@ class $$IncomeEntriesTableFilterComposer
 
   ColumnFilters<String> get sourceId => $composableBuilder(
       column: $table.sourceId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get title => $composableBuilder(
       column: $table.title, builder: (column) => ColumnFilters(column));
@@ -6560,6 +8650,9 @@ class $$IncomeEntriesTableOrderingComposer
   ColumnOrderings<String> get sourceId => $composableBuilder(
       column: $table.sourceId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get title => $composableBuilder(
       column: $table.title, builder: (column) => ColumnOrderings(column));
 
@@ -6608,6 +8701,9 @@ class $$IncomeEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
@@ -6669,6 +8765,7 @@ class $$IncomeEntriesTableTableManager extends RootTableManager<
             Value<String> id = const Value.absent(),
             Value<String> householdId = const Value.absent(),
             Value<String?> sourceId = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
             Value<String> title = const Value.absent(),
             Value<String> incomeType = const Value.absent(),
             Value<String> periodMonth = const Value.absent(),
@@ -6685,6 +8782,7 @@ class $$IncomeEntriesTableTableManager extends RootTableManager<
             id: id,
             householdId: householdId,
             sourceId: sourceId,
+            accountId: accountId,
             title: title,
             incomeType: incomeType,
             periodMonth: periodMonth,
@@ -6701,6 +8799,7 @@ class $$IncomeEntriesTableTableManager extends RootTableManager<
             required String id,
             required String householdId,
             Value<String?> sourceId = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
             required String title,
             required String incomeType,
             required String periodMonth,
@@ -6717,6 +8816,7 @@ class $$IncomeEntriesTableTableManager extends RootTableManager<
             id: id,
             householdId: householdId,
             sourceId: sourceId,
+            accountId: accountId,
             title: title,
             incomeType: incomeType,
             periodMonth: periodMonth,
@@ -6758,6 +8858,7 @@ typedef $$BudgetCategoriesTableCreateCompanionBuilder
   required String name,
   required int priority,
   Value<int> monthlyLimit,
+  Value<String> categoryKind,
   Value<String> iconKey,
   Value<int> sortOrder,
   Value<bool> isActive,
@@ -6773,6 +8874,7 @@ typedef $$BudgetCategoriesTableUpdateCompanionBuilder
   Value<String> name,
   Value<int> priority,
   Value<int> monthlyLimit,
+  Value<String> categoryKind,
   Value<String> iconKey,
   Value<int> sortOrder,
   Value<bool> isActive,
@@ -6805,6 +8907,9 @@ class $$BudgetCategoriesTableFilterComposer
 
   ColumnFilters<int> get monthlyLimit => $composableBuilder(
       column: $table.monthlyLimit, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryKind => $composableBuilder(
+      column: $table.categoryKind, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get iconKey => $composableBuilder(
       column: $table.iconKey, builder: (column) => ColumnFilters(column));
@@ -6850,6 +8955,10 @@ class $$BudgetCategoriesTableOrderingComposer
       column: $table.monthlyLimit,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get categoryKind => $composableBuilder(
+      column: $table.categoryKind,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get iconKey => $composableBuilder(
       column: $table.iconKey, builder: (column) => ColumnOrderings(column));
 
@@ -6892,6 +9001,9 @@ class $$BudgetCategoriesTableAnnotationComposer
 
   GeneratedColumn<int> get monthlyLimit => $composableBuilder(
       column: $table.monthlyLimit, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryKind => $composableBuilder(
+      column: $table.categoryKind, builder: (column) => column);
 
   GeneratedColumn<String> get iconKey =>
       $composableBuilder(column: $table.iconKey, builder: (column) => column);
@@ -6944,6 +9056,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             Value<String> name = const Value.absent(),
             Value<int> priority = const Value.absent(),
             Value<int> monthlyLimit = const Value.absent(),
+            Value<String> categoryKind = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -6958,6 +9071,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             name: name,
             priority: priority,
             monthlyLimit: monthlyLimit,
+            categoryKind: categoryKind,
             iconKey: iconKey,
             sortOrder: sortOrder,
             isActive: isActive,
@@ -6972,6 +9086,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             required String name,
             required int priority,
             Value<int> monthlyLimit = const Value.absent(),
+            Value<String> categoryKind = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -6986,6 +9101,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             name: name,
             priority: priority,
             monthlyLimit: monthlyLimit,
+            categoryKind: categoryKind,
             iconKey: iconKey,
             sortOrder: sortOrder,
             isActive: isActive,
@@ -7023,6 +9139,9 @@ typedef $$BillTemplatesTableCreateCompanionBuilder = BillTemplatesCompanion
   Value<String?> categoryId,
   required String title,
   Value<int> estimatedAmount,
+  Value<String> billKind,
+  Value<int?> totalPayoffAmount,
+  Value<int> paidTotalAmount,
   required String scheduleType,
   Value<int?> dueDay,
   Value<int?> dueWeekday,
@@ -7042,6 +9161,9 @@ typedef $$BillTemplatesTableUpdateCompanionBuilder = BillTemplatesCompanion
   Value<String?> categoryId,
   Value<String> title,
   Value<int> estimatedAmount,
+  Value<String> billKind,
+  Value<int?> totalPayoffAmount,
+  Value<int> paidTotalAmount,
   Value<String> scheduleType,
   Value<int?> dueDay,
   Value<int?> dueWeekday,
@@ -7078,6 +9200,17 @@ class $$BillTemplatesTableFilterComposer
 
   ColumnFilters<int> get estimatedAmount => $composableBuilder(
       column: $table.estimatedAmount,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get billKind => $composableBuilder(
+      column: $table.billKind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalPayoffAmount => $composableBuilder(
+      column: $table.totalPayoffAmount,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get paidTotalAmount => $composableBuilder(
+      column: $table.paidTotalAmount,
       builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get scheduleType => $composableBuilder(
@@ -7137,6 +9270,17 @@ class $$BillTemplatesTableOrderingComposer
       column: $table.estimatedAmount,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get billKind => $composableBuilder(
+      column: $table.billKind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalPayoffAmount => $composableBuilder(
+      column: $table.totalPayoffAmount,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get paidTotalAmount => $composableBuilder(
+      column: $table.paidTotalAmount,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get scheduleType => $composableBuilder(
       column: $table.scheduleType,
       builder: (column) => ColumnOrderings(column));
@@ -7194,6 +9338,15 @@ class $$BillTemplatesTableAnnotationComposer
 
   GeneratedColumn<int> get estimatedAmount => $composableBuilder(
       column: $table.estimatedAmount, builder: (column) => column);
+
+  GeneratedColumn<String> get billKind =>
+      $composableBuilder(column: $table.billKind, builder: (column) => column);
+
+  GeneratedColumn<int> get totalPayoffAmount => $composableBuilder(
+      column: $table.totalPayoffAmount, builder: (column) => column);
+
+  GeneratedColumn<int> get paidTotalAmount => $composableBuilder(
+      column: $table.paidTotalAmount, builder: (column) => column);
 
   GeneratedColumn<String> get scheduleType => $composableBuilder(
       column: $table.scheduleType, builder: (column) => column);
@@ -7257,6 +9410,9 @@ class $$BillTemplatesTableTableManager extends RootTableManager<
             Value<String?> categoryId = const Value.absent(),
             Value<String> title = const Value.absent(),
             Value<int> estimatedAmount = const Value.absent(),
+            Value<String> billKind = const Value.absent(),
+            Value<int?> totalPayoffAmount = const Value.absent(),
+            Value<int> paidTotalAmount = const Value.absent(),
             Value<String> scheduleType = const Value.absent(),
             Value<int?> dueDay = const Value.absent(),
             Value<int?> dueWeekday = const Value.absent(),
@@ -7275,6 +9431,9 @@ class $$BillTemplatesTableTableManager extends RootTableManager<
             categoryId: categoryId,
             title: title,
             estimatedAmount: estimatedAmount,
+            billKind: billKind,
+            totalPayoffAmount: totalPayoffAmount,
+            paidTotalAmount: paidTotalAmount,
             scheduleType: scheduleType,
             dueDay: dueDay,
             dueWeekday: dueWeekday,
@@ -7293,6 +9452,9 @@ class $$BillTemplatesTableTableManager extends RootTableManager<
             Value<String?> categoryId = const Value.absent(),
             required String title,
             Value<int> estimatedAmount = const Value.absent(),
+            Value<String> billKind = const Value.absent(),
+            Value<int?> totalPayoffAmount = const Value.absent(),
+            Value<int> paidTotalAmount = const Value.absent(),
             required String scheduleType,
             Value<int?> dueDay = const Value.absent(),
             Value<int?> dueWeekday = const Value.absent(),
@@ -7311,6 +9473,9 @@ class $$BillTemplatesTableTableManager extends RootTableManager<
             categoryId: categoryId,
             title: title,
             estimatedAmount: estimatedAmount,
+            billKind: billKind,
+            totalPayoffAmount: totalPayoffAmount,
+            paidTotalAmount: paidTotalAmount,
             scheduleType: scheduleType,
             dueDay: dueDay,
             dueWeekday: dueWeekday,
@@ -7678,10 +9843,13 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion
   required String id,
   required String householdId,
   Value<String?> categoryId,
+  Value<String?> accountId,
+  Value<String?> toAccountId,
   Value<String?> billInstanceId,
   Value<String> txType,
   required int amount,
   Value<String> note,
+  Value<String?> receiptPath,
   required DateTime occurredAt,
   Value<String?> mutationId,
   Value<String?> createdBy,
@@ -7695,10 +9863,13 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion
   Value<String> id,
   Value<String> householdId,
   Value<String?> categoryId,
+  Value<String?> accountId,
+  Value<String?> toAccountId,
   Value<String?> billInstanceId,
   Value<String> txType,
   Value<int> amount,
   Value<String> note,
+  Value<String?> receiptPath,
   Value<DateTime> occurredAt,
   Value<String?> mutationId,
   Value<String?> createdBy,
@@ -7726,6 +9897,12 @@ class $$TransactionsTableFilterComposer
   ColumnFilters<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<String> get billInstanceId => $composableBuilder(
       column: $table.billInstanceId,
       builder: (column) => ColumnFilters(column));
@@ -7738,6 +9915,9 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
       column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get receiptPath => $composableBuilder(
+      column: $table.receiptPath, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get occurredAt => $composableBuilder(
       column: $table.occurredAt, builder: (column) => ColumnFilters(column));
@@ -7776,6 +9956,12 @@ class $$TransactionsTableOrderingComposer
   ColumnOrderings<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get billInstanceId => $composableBuilder(
       column: $table.billInstanceId,
       builder: (column) => ColumnOrderings(column));
@@ -7788,6 +9974,9 @@ class $$TransactionsTableOrderingComposer
 
   ColumnOrderings<String> get note => $composableBuilder(
       column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get receiptPath => $composableBuilder(
+      column: $table.receiptPath, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<DateTime> get occurredAt => $composableBuilder(
       column: $table.occurredAt, builder: (column) => ColumnOrderings(column));
@@ -7826,6 +10015,12 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => column);
 
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => column);
+
   GeneratedColumn<String> get billInstanceId => $composableBuilder(
       column: $table.billInstanceId, builder: (column) => column);
 
@@ -7837,6 +10032,9 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get receiptPath => $composableBuilder(
+      column: $table.receiptPath, builder: (column) => column);
 
   GeneratedColumn<DateTime> get occurredAt => $composableBuilder(
       column: $table.occurredAt, builder: (column) => column);
@@ -7886,10 +10084,13 @@ class $$TransactionsTableTableManager extends RootTableManager<
             Value<String> id = const Value.absent(),
             Value<String> householdId = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
+            Value<String?> toAccountId = const Value.absent(),
             Value<String?> billInstanceId = const Value.absent(),
             Value<String> txType = const Value.absent(),
             Value<int> amount = const Value.absent(),
             Value<String> note = const Value.absent(),
+            Value<String?> receiptPath = const Value.absent(),
             Value<DateTime> occurredAt = const Value.absent(),
             Value<String?> mutationId = const Value.absent(),
             Value<String?> createdBy = const Value.absent(),
@@ -7902,10 +10103,13 @@ class $$TransactionsTableTableManager extends RootTableManager<
             id: id,
             householdId: householdId,
             categoryId: categoryId,
+            accountId: accountId,
+            toAccountId: toAccountId,
             billInstanceId: billInstanceId,
             txType: txType,
             amount: amount,
             note: note,
+            receiptPath: receiptPath,
             occurredAt: occurredAt,
             mutationId: mutationId,
             createdBy: createdBy,
@@ -7918,10 +10122,13 @@ class $$TransactionsTableTableManager extends RootTableManager<
             required String id,
             required String householdId,
             Value<String?> categoryId = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
+            Value<String?> toAccountId = const Value.absent(),
             Value<String?> billInstanceId = const Value.absent(),
             Value<String> txType = const Value.absent(),
             required int amount,
             Value<String> note = const Value.absent(),
+            Value<String?> receiptPath = const Value.absent(),
             required DateTime occurredAt,
             Value<String?> mutationId = const Value.absent(),
             Value<String?> createdBy = const Value.absent(),
@@ -7934,10 +10141,13 @@ class $$TransactionsTableTableManager extends RootTableManager<
             id: id,
             householdId: householdId,
             categoryId: categoryId,
+            accountId: accountId,
+            toAccountId: toAccountId,
             billInstanceId: billInstanceId,
             txType: txType,
             amount: amount,
             note: note,
+            receiptPath: receiptPath,
             occurredAt: occurredAt,
             mutationId: mutationId,
             createdBy: createdBy,
@@ -8591,6 +10801,10 @@ class $AppDatabaseManager {
       $$HouseholdsTableTableManager(_db, _db.households);
   $$HouseholdMembersTableTableManager get householdMembers =>
       $$HouseholdMembersTableTableManager(_db, _db.householdMembers);
+  $$FundingAccountsTableTableManager get fundingAccounts =>
+      $$FundingAccountsTableTableManager(_db, _db.fundingAccounts);
+  $$AssetHoldingsTableTableManager get assetHoldings =>
+      $$AssetHoldingsTableTableManager(_db, _db.assetHoldings);
   $$IncomeSourcesTableTableManager get incomeSources =>
       $$IncomeSourcesTableTableManager(_db, _db.incomeSources);
   $$IncomeEntriesTableTableManager get incomeEntries =>

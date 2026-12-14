@@ -38,6 +38,7 @@ void main() {
         name: id,
         priority: priority,
         monthlyLimit: limit,
+        categoryKind: 'EXPENSE',
         iconKey: 'wallet',
         sortOrder: 1,
         isActive: true,

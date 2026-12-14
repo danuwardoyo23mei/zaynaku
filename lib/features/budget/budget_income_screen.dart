@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
@@ -8,7 +9,9 @@ import '../../core/utils/period_helper.dart';
 import '../../core/widgets/budget_progress_bar.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
+import '../transactions/quick_input_sheet.dart';
 import 'domain/waterfall_calculator.dart';
+import 'funding_account_widgets.dart';
 
 class BudgetIncomeScreen extends ConsumerStatefulWidget {
   const BudgetIncomeScreen({super.key});
@@ -18,7 +21,7 @@ class BudgetIncomeScreen extends ConsumerStatefulWidget {
 }
 
 class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
-  int _sectionIndex = 0; // 0 = Anggaran Prioritas, 1 = Sumber Pemasukan
+  int _sectionIndex = 0; // 0 = Budget Prioritas, 1 = Kantong Dana, 2 = Pemasukan
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +30,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     final summary = ref.watch(waterfallSummaryProvider);
     final incomesAsync = ref.watch(incomeEntriesProvider);
     final categoriesAsync = ref.watch(categorySpendingProvider);
+    final accountsAsync = ref.watch(fundingAccountsProvider);
     final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
 
     return Scaffold(
@@ -34,7 +38,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Anggaran & Pemasukan', style: textTheme.titleLarge),
+            Text('Anggaran, Dana & Masuk', style: textTheme.titleLarge),
             Text(
               PeriodHelper.formatPeriodLabel(periodMonth),
               style: textTheme.bodySmall,
@@ -45,10 +49,16 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
           if (householdId != null)
             IconButton(
               icon: const Icon(Icons.add_circle_outline_rounded),
-              tooltip: _sectionIndex == 0 ? 'Tambah Pos Budget' : 'Tambah Pemasukan',
+              tooltip: switch (_sectionIndex) {
+                0 => 'Tambah Pos Anggaran',
+                1 => 'Tambah Kantong Dana',
+                _ => 'Tambah Pemasukan',
+              },
               onPressed: () {
                 if (_sectionIndex == 0) {
                   _showBudgetCategorySheet(context, householdId);
+                } else if (_sectionIndex == 1) {
+                  showFundingAccountSheet(context, ref, householdId);
                 } else {
                   _showAddIncomeSheet(context, householdId, periodMonth);
                 }
@@ -57,18 +67,23 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
         children: [
           SegmentedButton<int>(
             segments: const [
               ButtonSegment(
                 value: 0,
-                icon: Icon(Icons.layers_outlined, size: 18),
-                label: Text('Budget Prioritas'),
+                icon: Icon(Icons.layers_outlined, size: 17),
+                label: Text('Anggaran'),
               ),
               ButtonSegment(
                 value: 1,
-                icon: Icon(Icons.payments_outlined, size: 18),
+                icon: Icon(Icons.account_balance_wallet_outlined, size: 17),
+                label: Text('Kantong Dana'),
+              ),
+              ButtonSegment(
+                value: 2,
+                icon: Icon(Icons.payments_outlined, size: 17),
                 label: Text('Pemasukan'),
               ),
             ],
@@ -76,9 +91,9 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
             onSelectionChanged: (s) => setState(() => _sectionIndex = s.first),
           ),
           const SizedBox(height: 14),
-          _WaterfallSafetyBanner(summary: summary),
-          const SizedBox(height: 16),
           if (_sectionIndex == 0) ...[
+            _WaterfallSafetyBanner(summary: summary),
+            const SizedBox(height: 14),
             categoriesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Text('Gagal memuat kategori: $e'),
@@ -91,6 +106,55 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                           householdId,
                           existing: cat,
                         ),
+                onDepositSavingFund: (cat) {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => QuickInputSheet(
+                      initialTxType: 'SAVING_IN',
+                      initialCategoryId: cat.id,
+                      initialNote: 'Setor ${cat.name}',
+                    ),
+                  );
+                },
+              ),
+            ),
+          ] else if (_sectionIndex == 1) ...[
+            accountsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Text('Gagal memuat kantong dana: $e'),
+              data: (accounts) => _FundingAccountsTab(
+                accounts: accounts,
+                onAdd: householdId == null
+                    ? null
+                    : () => showFundingAccountSheet(context, ref, householdId),
+                onEdit: householdId == null
+                    ? null
+                    : (acc) => showFundingAccountSheet(
+                          context,
+                          ref,
+                          householdId,
+                          existing: acc,
+                        ),
+                onTransfer: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => const QuickInputSheet(
+                      initialTxType: 'TRANSFER',
+                    ),
+                  );
+                },
               ),
             ),
           ] else ...[
@@ -110,10 +174,15 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               error: (e, _) => Text('Gagal memuat pemasukan: $e'),
               data: (entries) => _IncomeEntryList(
                 entries: entries,
-                onMarkReceived: (entry) => _showConfirmReceivedDialog(context, entry),
+                accounts: accountsAsync.valueOrNull ?? const [],
+                onMarkReceived: (entry) =>
+                    _showConfirmReceivedDialog(context, entry),
                 onDelete: (entry) async {
-                  await ref.read(appDatabaseProvider).financeDao.deleteIncomeEntry(entry.id);
-                  await ref.read(syncServiceProvider).flushOutbox();
+                  await ref
+                      .read(appDatabaseProvider)
+                      .financeDao
+                      .deleteIncomeEntry(entry.id);
+                  unawaited(ref.read(syncServiceProvider).flushOutbox());
                 },
               ),
             ),
@@ -130,13 +199,19 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
   ) async {
     final titleController = TextEditingController();
     final amountController = TextEditingController();
+    final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
     var incomeType = 'FIXED';
     var isReceived = true;
+    String? selectedAccountId =
+        accounts.isNotEmpty ? accounts.first.id : null;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -145,83 +220,106 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
             16,
             16 + MediaQuery.of(ctx).viewInsets.bottom,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Tambah Pemasukan', style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'FIXED', label: Text('Pasti (Gaji)')),
-                  ButtonSegment(
-                    value: 'VARIABLE',
-                    label: Text('Tambahan (Freelance)'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Tambah Pemasukan',
+                    style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'FIXED', label: Text('Pasti (Gaji)')),
+                    ButtonSegment(
+                      value: 'VARIABLE',
+                      label: Text('Tambahan (Freelance)'),
+                    ),
+                  ],
+                  selected: {incomeType},
+                  onSelectionChanged: (s) {
+                    setModalState(() {
+                      incomeType = s.first;
+                      isReceived = incomeType == 'FIXED';
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleController,
+                  decoration: InputDecoration(
+                    labelText: incomeType == 'FIXED'
+                        ? 'Sumber Pemasukan (mis. Gaji Bulanan)'
+                        : 'Sumber Tambahan (mis. Proyek Desain)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal (Rp)',
+                  ),
+                ),
+                if (accounts.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedAccountId,
+                    decoration: const InputDecoration(
+                      labelText: 'Masuk ke Sumber Dana',
+                    ),
+                    items: accounts
+                        .map(
+                          (a) => DropdownMenuItem(
+                            value: a.id,
+                            child: Text(
+                              '${FundingAccountStyle.typeLabel(a.accountType)} • ${a.name}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) =>
+                        setModalState(() => selectedAccountId = v),
                   ),
                 ],
-                selected: {incomeType},
-                onSelectionChanged: (s) {
-                  setModalState(() {
-                    incomeType = s.first;
-                    isReceived = incomeType == 'FIXED';
-                  });
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: titleController,
-                decoration: InputDecoration(
-                  labelText: incomeType == 'FIXED'
-                      ? 'Sumber Pemasukan (mis. Gaji Bulanan)'
-                      : 'Sumber Tambahan (mis. Proyek Desain)',
-                  border: const OutlineInputBorder(),
+                const SizedBox(height: 8),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Uang sudah diterima di rekening/kas'),
+                  subtitle: Text(
+                    isReceived
+                        ? 'Langsung menambah Saldo Aman & saldo sumber dana'
+                        : 'Disimpan sebagai Estimasi (belum dihitung saldo aman)',
+                  ),
+                  value: isReceived,
+                  onChanged: (v) => setModalState(() => isReceived = v),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Nominal (Rp)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Uang sudah diterima di rekening/kas'),
-                subtitle: Text(
-                  isReceived
-                      ? 'Langsung menambah Saldo Aman bulan ini'
-                      : 'Disimpan sebagai Estimasi (belum dihitung saldo aman)',
-                ),
-                value: isReceived,
-                onChanged: (v) => setModalState(() => isReceived = v),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () async {
-                  final amount = int.tryParse(
-                        amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                      ) ??
-                      0;
-                  final title = titleController.text.trim();
-                  if (title.isEmpty || amount <= 0) return;
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () async {
+                    final amount = int.tryParse(
+                          amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                        ) ??
+                        0;
+                    final title = titleController.text.trim();
+                    if (title.isEmpty || amount <= 0) return;
 
-                  await ref.read(appDatabaseProvider).financeDao.addIncomeEntry(
-                        householdId: householdId,
-                        title: title,
-                        incomeType: incomeType,
-                        periodMonth: periodMonth,
-                        amount: amount,
-                        isReceived: isReceived,
-                      );
-                  await ref.read(syncServiceProvider).flushOutbox();
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: const Text('Simpan Pemasukan'),
-              ),
-            ],
+                    await ref.read(appDatabaseProvider).financeDao.addIncomeEntry(
+                          householdId: householdId,
+                          title: title,
+                          incomeType: incomeType,
+                          periodMonth: periodMonth,
+                          amount: amount,
+                          isReceived: isReceived,
+                          accountId: selectedAccountId,
+                        );
+                    unawaited(ref.read(syncServiceProvider).flushOutbox());
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Simpan Pemasukan'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -233,47 +331,72 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     IncomeEntry entry,
   ) async {
     final amountController = TextEditingController(text: '${entry.amount}');
+    final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
+    String? selectedAccountId = entry.accountId ??
+        (accounts.isNotEmpty ? accounts.first.id : null);
+
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Konfirmasi Dana Diterima'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Tandai "${entry.title}" sudah masuk?'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Nominal Riil Diterima (Rp)',
-                border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Konfirmasi Dana Diterima'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Tandai "${entry.title}" sudah masuk?'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Nominal Riil Diterima (Rp)',
+                ),
               ),
+              if (accounts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedAccountId,
+                  decoration: const InputDecoration(
+                    labelText: 'Masuk ke Sumber Dana',
+                  ),
+                  items: accounts
+                      .map(
+                        (a) => DropdownMenuItem(
+                          value: a.id,
+                          child: Text(a.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) =>
+                      setDialogState(() => selectedAccountId = v),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final actual = int.tryParse(
+                      amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                    ) ??
+                    entry.amount;
+                await ref.read(appDatabaseProvider).financeDao.markIncomeReceived(
+                      entryId: entry.id,
+                      actualAmount: actual,
+                      accountId: selectedAccountId,
+                    );
+                unawaited(ref.read(syncServiceProvider).flushOutbox());
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('Sudah Masuk'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final actual = int.tryParse(
-                    amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                  ) ??
-                  entry.amount;
-              await ref.read(appDatabaseProvider).financeDao.markIncomeReceived(
-                    entryId: entry.id,
-                    actualAmount: actual,
-                  );
-              await ref.read(syncServiceProvider).flushOutbox();
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Sudah Masuk'),
-          ),
-        ],
       ),
     );
   }
@@ -288,11 +411,15 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
       text: existing != null ? '${existing.monthlyLimit}' : '',
     );
     var priority = existing?.priority ?? 1;
+    var categoryKind = existing?.categoryKind ?? 'EXPENSE';
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -301,62 +428,273 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
             16,
             16 + MediaQuery.of(ctx).viewInsets.bottom,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                existing == null ? 'Tambah Pos Anggaran' : 'Edit Pos Anggaran',
-                style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Kebutuhan (mis. Beras & Dapur)',
-                  border: OutlineInputBorder(),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  existing == null ? 'Tambah Pos Anggaran' : 'Edit Pos Anggaran',
+                  style: Theme.of(ctx).textTheme.titleLarge,
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: limitController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Batas Anggaran Bulanan (Rp)',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Kebutuhan / Dana (mis. Dana Pendidikan)',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 1, label: Text('P1 Wajib')),
-                  ButtonSegment(value: 2, label: Text('P2 Penting')),
-                  ButtonSegment(value: 3, label: Text('P3 Fleksibel')),
-                ],
-                selected: {priority},
-                onSelectionChanged: (s) => setModalState(() => priority = s.first),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () async {
-                  final name = nameController.text.trim();
-                  final limit = int.tryParse(
-                        limitController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                      ) ??
-                      0;
-                  if (name.isEmpty) return;
+                const SizedBox(height: 12),
+                TextField(
+                  controller: limitController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Target / Batas Anggaran Bulanan (Rp)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'EXPENSE',
+                      icon: Icon(Icons.shopping_bag_outlined, size: 17),
+                      label: Text('Pengeluaran Rutin'),
+                    ),
+                    ButtonSegment(
+                      value: 'SAVING_FUND',
+                      icon: Icon(Icons.savings_outlined, size: 17),
+                      label: Text('Tabungan / Tujuan'),
+                    ),
+                  ],
+                  selected: {categoryKind},
+                  onSelectionChanged: (s) =>
+                      setModalState(() => categoryKind = s.first),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('P1 Wajib')),
+                    ButtonSegment(value: 2, label: Text('P2 Penting')),
+                    ButtonSegment(value: 3, label: Text('P3 Fleksibel')),
+                  ],
+                  selected: {priority},
+                  onSelectionChanged: (s) =>
+                      setModalState(() => priority = s.first),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () async {
+                    final name = nameController.text.trim();
+                    final limit = int.tryParse(
+                          limitController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                        ) ??
+                        0;
+                    if (name.isEmpty) return;
 
-                  await ref.read(appDatabaseProvider).financeDao.upsertBudgetCategory(
-                        id: existing?.id,
-                        householdId: householdId,
-                        name: name,
-                        priority: priority,
-                        monthlyLimit: limit,
-                      );
-                  await ref.read(syncServiceProvider).flushOutbox();
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: const Text('Simpan Pos Anggaran'),
+                    await ref
+                        .read(appDatabaseProvider)
+                        .financeDao
+                        .upsertBudgetCategory(
+                          id: existing?.id,
+                          householdId: householdId,
+                          name: name,
+                          priority: priority,
+                          monthlyLimit: limit,
+                          categoryKind: categoryKind,
+                          iconKey: categoryKind == 'SAVING_FUND'
+                              ? 'savings'
+                              : (existing?.iconKey ?? 'wallet'),
+                        );
+                    unawaited(ref.read(syncServiceProvider).flushOutbox());
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Simpan Pos Anggaran'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FundingAccountsTab extends StatelessWidget {
+  const _FundingAccountsTab({
+    required this.accounts,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onTransfer,
+  });
+
+  final List<FundingAccount> accounts;
+  final VoidCallback? onAdd;
+  final ValueChanged<FundingAccount>? onEdit;
+  final VoidCallback onTransfer;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final totalBalance = accounts.fold<int>(0, (sum, a) => sum + a.balance);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          color: AppColors.primarySageSoft,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total Gabungan Sumber Dana',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.primarySage,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                MoneyText(
+                  amount: totalBalance,
+                  style: textTheme.headlineMedium,
+                  color: AppColors.primarySage,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (onAdd != null)
+                      FilledButton.icon(
+                        onPressed: onAdd,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Tambah Kantong'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: onTransfer,
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: const Text('Pindah Saldo'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (accounts.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Belum ada sumber dana. Tambahkan Tunai, E-Wallet, atau Rekening Bank.',
+              ),
+            ),
+          )
+        else
+          for (final acc in accounts) ...[
+            _FundingAccountCard(
+              account: acc,
+              onTap: onEdit == null ? null : () => onEdit!(acc),
+            ),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+}
+
+class _FundingAccountCard extends StatelessWidget {
+  const _FundingAccountCard({required this.account, this.onTap});
+
+  final FundingAccount account;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final color = FundingAccountStyle.typeColor(account.accountType);
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  FundingAccountStyle.typeIcon(account.accountType),
+                  color: color,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            account.name,
+                            style: textTheme.titleMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            FundingAccountStyle.typeLabel(account.accountType),
+                            style: textTheme.labelSmall?.copyWith(
+                              color: color,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (account.purpose.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Peruntukan: ${account.purpose}',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  MoneyText(
+                    amount: account.balance,
+                    color: account.balance >= 0
+                        ? color
+                        : AppColors.overTerracotta,
+                  ),
+                  Text(
+                    'Ketuk edit',
+                    style: textTheme.labelSmall,
+                  ),
+                ],
               ),
             ],
           ),
@@ -396,7 +734,7 @@ class _WaterfallSafetyBanner extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -421,7 +759,8 @@ class _WaterfallSafetyBanner extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Pemasukan Pasti', style: Theme.of(context).textTheme.bodySmall),
+              Text('Pemasukan Pasti',
+                  style: Theme.of(context).textTheme.bodySmall),
               MoneyText(amount: summary.totalFixedPlanned, color: color),
             ],
           ),
@@ -429,7 +768,8 @@ class _WaterfallSafetyBanner extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Total Budget P1 (Wajib)', style: Theme.of(context).textTheme.bodySmall),
+              Text('Total Budget P1 (Wajib)',
+                  style: Theme.of(context).textTheme.bodySmall),
               MoneyText(amount: summary.p1.budgetLimit),
             ],
           ),
@@ -443,10 +783,12 @@ class _PriorityBudgetList extends StatelessWidget {
   const _PriorityBudgetList({
     required this.items,
     required this.onEditCategory,
+    required this.onDepositSavingFund,
   });
 
   final List<CategorySpendingView> items;
   final ValueChanged<BudgetCategory>? onEditCategory;
+  final ValueChanged<BudgetCategory> onDepositSavingFund;
 
   @override
   Widget build(BuildContext context) {
@@ -500,14 +842,56 @@ class _PriorityBudgetList extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text(
-                              item.category.name,
-                              style: Theme.of(context).textTheme.titleMedium,
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    item.category.name,
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (item.category.categoryKind ==
+                                    'SAVING_FUND') ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.sunnyGoldSoft,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'Dana',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: AppColors.warningAmber,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
+                          if (item.category.categoryKind == 'SAVING_FUND')
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              onPressed: () =>
+                                  onDepositSavingFund(item.category),
+                              child: const Text('+ Setor'),
+                            ),
                           Row(
                             children: [
                               MoneyText(
@@ -551,11 +935,13 @@ class _PriorityBudgetList extends StatelessWidget {
 class _IncomeEntryList extends StatelessWidget {
   const _IncomeEntryList({
     required this.entries,
+    required this.accounts,
     required this.onMarkReceived,
     required this.onDelete,
   });
 
   final List<IncomeEntry> entries;
+  final List<FundingAccount> accounts;
   final ValueChanged<IncomeEntry> onMarkReceived;
   final ValueChanged<IncomeEntry> onDelete;
 
@@ -572,10 +958,14 @@ class _IncomeEntryList extends StatelessWidget {
       );
     }
 
+    final accMap = {for (final a in accounts) a.id: a.name};
+
     return Column(
       children: entries.map((entry) {
         final isFixed = entry.incomeType == 'FIXED';
         final isReceived = entry.status == 'RECEIVED';
+        final accName =
+            entry.accountId != null ? accMap[entry.accountId] : null;
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Card(
@@ -583,7 +973,8 @@ class _IncomeEntryList extends StatelessWidget {
               title: Text(entry.title),
               subtitle: Text(
                 '${isFixed ? "Pemasukan Pasti" : "Tambahan / Tidak Pasti"} • '
-                '${isReceived ? "Sudah Masuk" : "Estimasi"}',
+                '${isReceived ? "Sudah Masuk" : "Estimasi"}'
+                '${accName != null ? " • $accName" : ""}',
               ),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,

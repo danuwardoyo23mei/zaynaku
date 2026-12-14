@@ -19,9 +19,22 @@ abstract final class MonthlyReportExporter {
       ..writeln('Pemasukan Pasti (Masuk): ${MoneyFormatter.formatIdr(wf.fixedReceived)}')
       ..writeln('Pemasukan Tambahan (Masuk): ${MoneyFormatter.formatIdr(wf.variableReceived)}')
       ..writeln('Total Pemasukan: ${MoneyFormatter.formatIdr(wf.totalReceivedIncome)}')
-      ..writeln('Total Pengeluaran: ${MoneyFormatter.formatIdr(wf.totalSpent)}')
-      ..writeln('Sisa Dana Bersih: ${MoneyFormatter.formatSignedIdr(report.netCashflow)}')
+      ..writeln('Pengeluaran Tertunaikan: ${MoneyFormatter.formatIdr(wf.totalSpent)}')
+      ..writeln('Tagihan Belum Tertunaikan: ${MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)}')
+      ..writeln('Uang Bersih (Setelah Kewajiban): ${MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)}')
+      ..writeln('Cadangan Sisa Anggaran: ${MoneyFormatter.formatIdr(report.remainingBudgetCommitment)}')
+      ..writeln('*Uang Bebas (Siap Alokasi): ${MoneyFormatter.formatSignedIdr(report.freeCash)}*')
       ..writeln('');
+
+    if (report.savingFunds.isNotEmpty) {
+      buf.writeln('Monitor Dana Tabungan & Tujuan:');
+      for (final sf in report.savingFunds) {
+        buf.writeln(
+          '- ${sf.category.name}: Terkumpul ${MoneyFormatter.formatIdr(sf.totalCollected)}, Terpakai ${MoneyFormatter.formatIdr(sf.totalSpent)}, Sisa ${MoneyFormatter.formatIdr(sf.availableBalance)}',
+        );
+      }
+      buf.writeln('');
+    }
 
     if (report.unpaidBills.isEmpty) {
       buf.writeln('Tagihan Belum Ditunaikan: Nihil (Semua beres!)');
@@ -73,22 +86,38 @@ abstract final class MonthlyReportExporter {
           pw.Text('Periode: $periodLabel'),
           pw.Divider(height: 20),
           pw.Text(
-            '1. Ringkasan Cashflow',
+            '1. Arus Kas & Uang Bebas',
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
           _pdfRow('Pemasukan Pasti (Terealisasi)', MoneyFormatter.formatIdr(wf.fixedReceived)),
           _pdfRow('Pemasukan Tambahan (Terealisasi)', MoneyFormatter.formatIdr(wf.variableReceived)),
           _pdfRow('Total Pemasukan', MoneyFormatter.formatIdr(wf.totalReceivedIncome)),
-          _pdfRow('Total Pengeluaran', MoneyFormatter.formatIdr(wf.totalSpent)),
-          _pdfRow('Sisa Dana Bersih', MoneyFormatter.formatSignedIdr(report.netCashflow)),
+          _pdfRow('Pengeluaran Tertunaikan', MoneyFormatter.formatIdr(wf.totalSpent)),
+          _pdfRow('Tagihan Belum Tertunaikan', MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)),
+          _pdfRow('Uang Bersih (Setelah Kewajiban)', MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)),
+          _pdfRow('Cadangan Sisa Anggaran', MoneyFormatter.formatIdr(report.remainingBudgetCommitment)),
+          _pdfRow('Uang Bebas (Siap Alokasi)', MoneyFormatter.formatSignedIdr(report.freeCash)),
           _pdfRow(
             'Estimasi Pemasukan Belum Masuk',
             MoneyFormatter.formatIdr(wf.totalEstimatedPending),
           ),
+          if (report.savingFunds.isNotEmpty) ...[
+            pw.SizedBox(height: 16),
+            pw.Text(
+              '2. Monitor Dana Tabungan & Tujuan',
+              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 6),
+            for (final sf in report.savingFunds)
+              _pdfRow(
+                sf.category.name,
+                'Terkumpul ${MoneyFormatter.formatIdr(sf.totalCollected)} | Terpakai ${MoneyFormatter.formatIdr(sf.totalSpent)} | Sisa ${MoneyFormatter.formatIdr(sf.availableBalance)}',
+              ),
+          ],
           pw.SizedBox(height: 16),
           pw.Text(
-            '2. Realisasi Per Tingkatan Prioritas',
+            '3. Realisasi Per Tingkatan Prioritas',
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
@@ -106,7 +135,7 @@ abstract final class MonthlyReportExporter {
           ),
           pw.SizedBox(height: 16),
           pw.Text(
-            '3. Tagihan Belum Ditunaikan (${report.unpaidBills.length})',
+            '4. Tagihan Belum Ditunaikan (${report.unpaidBills.length})',
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
@@ -125,7 +154,7 @@ abstract final class MonthlyReportExporter {
           ],
           pw.SizedBox(height: 16),
           pw.Text(
-            '4. Pengeluaran Over-Budget (${report.overBudgetItems.length})',
+            '5. Pengeluaran Over-Budget (${report.overBudgetItems.length})',
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),

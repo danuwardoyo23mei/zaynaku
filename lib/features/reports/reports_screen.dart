@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/database/daos/achievement_dao.dart';
+import '../../core/database/daos/finance_dao.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
@@ -91,7 +93,7 @@ class ReportsScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
         children: [
           // Month Switcher
           Card(
@@ -118,15 +120,66 @@ class ReportsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 1. Cashflow Summary
+          // 1. Arus Kas Uang Bersih & Uang Bebas
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Ringkasan Keuangan Bulanan', style: textTheme.titleMedium),
-                  const SizedBox(height: 12),
+                  Text('Arus Kas & Uang Bebas', style: textTheme.titleMedium),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (report.freeCash >= 0
+                              ? AppColors.primarySage
+                              : AppColors.overTerracotta)
+                          .withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: (report.freeCash >= 0
+                                ? AppColors.primarySage
+                                : AppColors.overTerracotta)
+                            .withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Uang Bebas (Siap Dialokasikan Bebas)',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: report.freeCash >= 0
+                                ? AppColors.primarySage
+                                : AppColors.overTerracotta,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        MoneyText(
+                          amount: report.freeCash,
+                          signed: true,
+                          style: textTheme.headlineMedium,
+                          color: report.freeCash >= 0
+                              ? AppColors.primarySage
+                              : AppColors.overTerracotta,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Angka bersih setelah pengeluaran tertunaikan, tagihan belum tertunaikan, dan sisa pos anggaran.',
+                          style: textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton.tonalIcon(
+                          onPressed: () => context.push('/assets'),
+                          icon: const Icon(Icons.trending_up_rounded, size: 18),
+                          label: const Text('Alokasikan ke Aset / Investasi'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   _ReportLine(
                     label: 'Pemasukan Pasti (Masuk)',
                     amount: wf.fixedReceived,
@@ -146,22 +199,34 @@ class ReportsScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 18),
                   _ReportLine(
-                    label: 'Total Pengeluaran',
+                    label: '(-) Pengeluaran Tertunaikan',
                     amount: wf.totalSpent,
                     color: AppColors.overTerracotta,
                   ),
                   const SizedBox(height: 6),
                   _ReportLine(
-                    label: 'Sisa Dana Bersih',
-                    amount: report.netCashflow,
+                    label: '(-) Tagihan Belum Tertunaikan',
+                    amount: report.totalUnpaidBillsAmount,
+                    color: AppColors.warningAmber,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: 'Uang Bersih (Setelah Kewajiban)',
+                    amount: report.safeBalanceAfterUnpaidBills,
                     signed: true,
                     bold: true,
-                    color: report.netCashflow >= 0
+                    color: report.safeBalanceAfterUnpaidBills >= 0
                         ? AppColors.safeGreen
                         : AppColors.overTerracotta,
                   ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: '(-) Cadangan Sisa Pos Anggaran',
+                    amount: report.remainingBudgetCommitment,
+                    color: AppColors.priority3,
+                  ),
                   if (wf.totalEstimatedPending > 0) ...[
-                    const SizedBox(height: 6),
+                    const Divider(height: 18),
                     _ReportLine(
                       label: 'Estimasi Tambahan Belum Masuk',
                       amount: wf.totalEstimatedPending,
@@ -174,7 +239,61 @@ class ReportsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 2. Tagihan Belum Ditunaikan
+          // 2. Monitor Dana Tabungan & Tujuan (Terkumpul vs Terpakai)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Monitor Dana Tabungan & Tujuan',
+                          style: textTheme.titleMedium,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(24),
+                              ),
+                            ),
+                            builder: (_) => const QuickInputSheet(
+                              initialTxType: 'SAVING_IN',
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Setor Dana'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (report.savingFunds.isEmpty)
+                    Text(
+                      'Belum ada pos bertipe Tabungan / Tujuan. Tandai kategori seperti Tabungan atau Dana Pendidikan di tab Anggaran.',
+                      style: textTheme.bodySmall,
+                    )
+                  else
+                    for (final fund in report.savingFunds) ...[
+                      _SavingFundTile(fund: fund),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. Tagihan Belum Ditunaikan
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -250,7 +369,7 @@ class ReportsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 3. Pengeluaran Over-Budget
+          // 4. Pengeluaran Over-Budget
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -323,7 +442,7 @@ class ReportsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 4. Breakdown Per Prioritas
+          // 5. Breakdown Per Prioritas
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -355,7 +474,7 @@ class ReportsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 5. Target Achievement Mingguan & Bulanan
+          // 6. Target Achievement Mingguan & Bulanan
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -426,7 +545,7 @@ class ReportsScreen extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Notifikasi Sedih (Pengingat Lembut)'),
                 subtitle: const Text(
-                  'Ingatkan dengan lembut jika ≥2 hari tidak mencatat (jeda minimal 48 jam, bebas jam tidur 21:30–07:30).',
+                  'Ingatkan dengan lembut jika >=2 hari tidak mencatat (jeda minimal 48 jam, bebas jam tidur 21:30–07:30).',
                 ),
                 value: prefs.sadReminderEnabled,
                 onChanged: (v) {
@@ -453,6 +572,143 @@ class ReportsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SavingFundTile extends StatelessWidget {
+  const _SavingFundTile({required this.fund});
+
+  final SavingFundView fund;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final usedRatio = fund.totalCollected <= 0
+        ? (fund.totalSpent > 0 ? 1.0 : 0.0)
+        : (fund.totalSpent / fund.totalCollected).clamp(0.0, 1.0);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.sunnyGoldSoft.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.sunnyGold.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.savings_rounded,
+                  size: 18, color: AppColors.sunnyGold),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(fund.category.name, style: textTheme.titleSmall),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => QuickInputSheet(
+                      initialTxType: 'SAVING_IN',
+                      initialCategoryId: fund.category.id,
+                      initialNote: 'Setor ${fund.category.name}',
+                    ),
+                  );
+                },
+                child: const Text('+ Setor'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _FundMetric(
+                  label: 'Terkumpul',
+                  amount: fund.totalCollected,
+                  color: AppColors.safeGreen,
+                ),
+              ),
+              Expanded(
+                child: _FundMetric(
+                  label: 'Terpakai',
+                  amount: fund.totalSpent,
+                  color: AppColors.overTerracotta,
+                ),
+              ),
+              Expanded(
+                child: _FundMetric(
+                  label: 'Sisa Dana',
+                  amount: fund.availableBalance,
+                  color: fund.availableBalance >= 0
+                      ? AppColors.primarySage
+                      : AppColors.overTerracotta,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: usedRatio,
+              minHeight: 7,
+              backgroundColor: AppColors.safeGreen.withValues(alpha: 0.18),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.overTerracotta,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bulan ini: +${MoneyFormatter.formatIdr(fund.periodCollected)} setor • ${MoneyFormatter.formatIdr(fund.periodSpent)} terpakai',
+            style: textTheme.labelSmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FundMetric extends StatelessWidget {
+  const _FundMetric({
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  final String label;
+  final int amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        MoneyText(
+          amount: amount,
+          color: color,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      ],
     );
   }
 }

@@ -2,9 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../core/database/app_database.dart';
+import '../../core/database/daos/bill_dao.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/money_formatter.dart';
 import '../../core/widgets/money_text.dart';
 import '../transactions/quick_input_sheet.dart';
 
@@ -15,7 +16,7 @@ class BillsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
-    final instancesAsync = ref.watch(billInstancesProvider);
+    final billsAsync = ref.watch(billsWithTemplatesProvider);
     final templates = ref.watch(billTemplatesProvider).valueOrNull ?? const [];
 
     return Scaffold(
@@ -23,7 +24,7 @@ class BillsScreen extends ConsumerWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Tagihan & Pengingat', style: textTheme.titleLarge),
+            Text('Tagihan & Cicilan', style: textTheme.titleLarge),
             Text(
               '${templates.length} jadwal aktif (1x, mingguan, bulanan)',
               style: textTheme.bodySmall,
@@ -48,18 +49,18 @@ class BillsScreen extends ConsumerWidget {
           if (householdId != null)
             IconButton(
               icon: const Icon(Icons.add_circle_outline_rounded),
-              tooltip: 'Tambah Tagihan',
+              tooltip: 'Tambah Tagihan / Cicilan',
               onPressed: () => _showCreateBillSheet(context, ref, householdId),
             ),
         ],
       ),
-      body: instancesAsync.when(
+      body: billsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Gagal memuat tagihan: $e')),
-        data: (instances) {
-          if (instances.isEmpty) {
+        data: (items) {
+          if (items.isEmpty) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
               children: [
                 Card(
                   child: Padding(
@@ -79,7 +80,7 @@ class BillsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Tambahkan tagihan sekali aktif, mingguan, atau bulanan. Notifikasi dilengkapi tombol Input Nanti, Belum Ada Pembayaran, dan Input Sekarang.',
+                          'Tambahkan tagihan rutin atau cicilan dengan target Nominal Lunas. Notifikasi dilengkapi tombol Input Nanti, Belum Ada Pembayaran, dan Input Sekarang.',
                           style: textTheme.bodySmall,
                         ),
                         if (householdId != null) ...[
@@ -100,21 +101,22 @@ class BillsScreen extends ConsumerWidget {
           }
 
           final now = DateTime.now();
-          final unpaid = instances
+          final unpaid = items
               .where(
                 (b) =>
-                    b.status != 'PAID' &&
-                    (b.status == 'UNPAID_PENDING' ||
-                        b.dueAt.toLocal().isBefore(now)),
+                    b.instance.status != 'PAID' &&
+                    (b.instance.status == 'UNPAID_PENDING' ||
+                        b.instance.dueAt.toLocal().isBefore(now)),
               )
               .toList();
-          final upcoming = instances
-              .where((b) => b.status != 'PAID' && !unpaid.contains(b))
+          final upcoming = items
+              .where((b) => b.instance.status != 'PAID' && !unpaid.contains(b))
               .toList();
-          final paid = instances.where((b) => b.status == 'PAID').toList();
+          final paid =
+              items.where((b) => b.instance.status == 'PAID').toList();
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
             children: [
               if (unpaid.isNotEmpty) ...[
                 _SectionHeader(
@@ -122,8 +124,8 @@ class BillsScreen extends ConsumerWidget {
                   color: AppColors.overTerracotta,
                 ),
                 const SizedBox(height: 8),
-                for (final bill in unpaid) ...[
-                  _BillCard(bill: bill, isOverdueOrPending: true),
+                for (final item in unpaid) ...[
+                  _BillCard(item: item, isOverdueOrPending: true),
                   const SizedBox(height: 10),
                 ],
                 const SizedBox(height: 8),
@@ -134,8 +136,8 @@ class BillsScreen extends ConsumerWidget {
                   color: AppColors.primarySage,
                 ),
                 const SizedBox(height: 8),
-                for (final bill in upcoming) ...[
-                  _BillCard(bill: bill, isOverdueOrPending: false),
+                for (final item in upcoming) ...[
+                  _BillCard(item: item, isOverdueOrPending: false),
                   const SizedBox(height: 10),
                 ],
                 const SizedBox(height: 8),
@@ -146,8 +148,8 @@ class BillsScreen extends ConsumerWidget {
                   color: AppColors.safeGreen,
                 ),
                 const SizedBox(height: 8),
-                for (final bill in paid) ...[
-                  _BillCard(bill: bill, isOverdueOrPending: false),
+                for (final item in paid) ...[
+                  _BillCard(item: item, isOverdueOrPending: false),
                   const SizedBox(height: 10),
                 ],
               ],
@@ -165,9 +167,12 @@ class BillsScreen extends ConsumerWidget {
   ) async {
     final titleController = TextEditingController();
     final amountController = TextEditingController();
+    final totalPayoffController = TextEditingController();
+    final initialPaidController = TextEditingController(text: '0');
     final categories =
         ref.read(categorySpendingProvider).valueOrNull ?? const [];
 
+    var billKind = 'REGULAR'; // REGULAR | INSTALLMENT
     var scheduleType = 'MONTHLY';
     var selectedDay = DateTime.now().day;
     var selectedWeekday = DateTime.now().weekday;
@@ -190,6 +195,9 @@ class BillsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -204,26 +212,66 @@ class BillsScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Buat Tagihan Baru',
+                  'Buat Tagihan / Cicilan Baru',
                   style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'REGULAR',
+                      icon: Icon(Icons.receipt_long_outlined, size: 17),
+                      label: Text('Tagihan Rutin'),
+                    ),
+                    ButtonSegment(
+                      value: 'INSTALLMENT',
+                      icon: Icon(Icons.credit_score_outlined, size: 17),
+                      label: Text('Cicilan (Target Lunas)'),
+                    ),
+                  ],
+                  selected: {billKind},
+                  onSelectionChanged: (s) =>
+                      setModalState(() => billKind = s.first),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Tagihan (mis. Listrik PLN / SPP Anak)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: billKind == 'INSTALLMENT'
+                        ? 'Nama Cicilan (mis. Cicilan Motor / KPR)'
+                        : 'Nama Tagihan (mis. Listrik PLN / SPP Anak)',
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: amountController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Nominal Estimasi (Rp)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: billKind == 'INSTALLMENT'
+                        ? 'Nominal Angsuran Per Periode (Rp)'
+                        : 'Nominal Estimasi (Rp)',
                   ),
                 ),
+                if (billKind == 'INSTALLMENT') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: totalPayoffController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Nominal Lunas / Total Kewajiban (Rp)',
+                      helperText:
+                          'Total target pelunasan cicilan hingga dinyatakan Lunas Penuh',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: initialPaidController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Sudah Dibayar Sebelumnya (Rp)',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: const [
@@ -261,7 +309,6 @@ class BillsScreen extends ConsumerWidget {
                     initialValue: selectedWeekday,
                     decoration: const InputDecoration(
                       labelText: 'Hari Pengingat Mingguan',
-                      border: OutlineInputBorder(),
                     ),
                     items: List.generate(
                       7,
@@ -279,7 +326,6 @@ class BillsScreen extends ConsumerWidget {
                     initialValue: selectedDay,
                     decoration: const InputDecoration(
                       labelText: 'Tanggal Jatuh Tempo Bulanan (1–31)',
-                      border: OutlineInputBorder(),
                     ),
                     items: List.generate(
                       31,
@@ -312,7 +358,6 @@ class BillsScreen extends ConsumerWidget {
                     initialValue: selectedCategoryId,
                     decoration: const InputDecoration(
                       labelText: 'Kategori Anggaran',
-                      border: OutlineInputBorder(),
                     ),
                     items: categories
                         .map(
@@ -340,6 +385,26 @@ class BillsScreen extends ConsumerWidget {
                         0;
                     if (title.isEmpty || amount <= 0) return;
 
+                    int? payoffAmount;
+                    var initialPaid = 0;
+                    if (billKind == 'INSTALLMENT') {
+                      final parsedPayoff = int.tryParse(
+                            totalPayoffController.text.replaceAll(
+                              RegExp(r'[^0-9]'),
+                              '',
+                            ),
+                          ) ??
+                          0;
+                      payoffAmount = parsedPayoff > 0 ? parsedPayoff : amount;
+                      initialPaid = int.tryParse(
+                            initialPaidController.text.replaceAll(
+                              RegExp(r'[^0-9]'),
+                              '',
+                            ),
+                          ) ??
+                          0;
+                    }
+
                     final created = await ref
                         .read(appDatabaseProvider)
                         .billDao
@@ -347,6 +412,9 @@ class BillsScreen extends ConsumerWidget {
                           householdId: householdId,
                           title: title,
                           estimatedAmount: amount,
+                          billKind: billKind,
+                          totalPayoffAmount: payoffAmount,
+                          initialPaidAmount: initialPaid,
                           scheduleType: scheduleType,
                           categoryId: selectedCategoryId,
                           dueDay: scheduleType == 'MONTHLY' ? selectedDay : null,
@@ -392,15 +460,16 @@ class _SectionHeader extends StatelessWidget {
 
 class _BillCard extends ConsumerWidget {
   const _BillCard({
-    required this.bill,
+    required this.item,
     required this.isOverdueOrPending,
   });
 
-  final BillInstance bill;
+  final BillInstanceWithTemplate item;
   final bool isOverdueOrPending;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final bill = item.instance;
     final textTheme = Theme.of(context).textTheme;
     final dueLocal = bill.dueAt.toLocal();
     final isPaid = bill.status == 'PAID';
@@ -415,6 +484,13 @@ class _BillCard extends ConsumerWidget {
         ),
     };
 
+    final payoffTarget = item.totalPayoffAmount;
+    final hasPayoffTarget =
+        item.isInstallment && payoffTarget != null && payoffTarget > 0;
+    final payoffProgress = hasPayoffTarget
+        ? (item.paidTotalAmount / payoffTarget).clamp(0.0, 1.0)
+        : 0.0;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -427,7 +503,39 @@ class _BillCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(bill.title, style: textTheme.titleMedium),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              bill.title,
+                              style: textTheme.titleMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (item.isInstallment) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.sunnyGoldSoft,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                item.isFullyPaidOff ? 'Cicilan Lunas' : 'Cicilan',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: item.isFullyPaidOff
+                                      ? AppColors.safeGreen
+                                      : AppColors.warningAmber,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         'Jatuh tempo: ${DateFormat('dd MMM yyyy • HH:mm', 'id_ID').format(dueLocal)}',
@@ -457,6 +565,63 @@ class _BillCard extends ConsumerWidget {
                 ),
               ),
             ),
+            if (hasPayoffTarget) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.lightSurfaceVariant,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Nominal Lunas:', style: textTheme.bodySmall),
+                        MoneyText(
+                          amount: payoffTarget,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Terbayar / Sisa:', style: textTheme.bodySmall),
+                        Text(
+                          '${MoneyFormatter.formatIdr(item.paidTotalAmount)} / Sisa ${MoneyFormatter.formatIdr(item.remainingToPayoff)}',
+                          style: textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: item.isFullyPaidOff
+                                ? AppColors.safeGreen
+                                : AppColors.primarySage,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: payoffProgress,
+                        minHeight: 7,
+                        backgroundColor: AppColors.lightBorder,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          item.isFullyPaidOff
+                              ? AppColors.safeGreen
+                              : AppColors.sunnyGold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (!isPaid) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -483,6 +648,27 @@ class _BillCard extends ConsumerWidget {
                     },
                     child: const Text('Input Sekarang'),
                   ),
+                  if (hasPayoffTarget && item.remainingToPayoff > 0)
+                    FilledButton(
+                      onPressed: () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.vertical(top: Radius.circular(24)),
+                          ),
+                          builder: (_) => QuickInputSheet(
+                            billInstanceId: bill.id,
+                            initialAmount: item.remainingToPayoff,
+                            initialCategoryId: bill.categoryId,
+                            initialNote: 'Pelunasan ${bill.title}',
+                          ),
+                        );
+                      },
+                      child: const Text('Bayar Lunas'),
+                    ),
                   OutlinedButton(
                     onPressed: () async {
                       final db = ref.read(appDatabaseProvider);

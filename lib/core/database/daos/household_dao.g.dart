@@ -7,6 +7,8 @@ mixin _$HouseholdDaoMixin on DatabaseAccessor<AppDatabase> {
   $HouseholdsTable get households => attachedDatabase.households;
   $HouseholdMembersTable get householdMembers =>
       attachedDatabase.householdMembers;
+  $FundingAccountsTable get fundingAccounts => attachedDatabase.fundingAccounts;
+  $AssetHoldingsTable get assetHoldings => attachedDatabase.assetHoldings;
   $IncomeSourcesTable get incomeSources => attachedDatabase.incomeSources;
   $IncomeEntriesTable get incomeEntries => attachedDatabase.incomeEntries;
   $BudgetCategoriesTable get budgetCategories =>
@@ -28,6 +30,11 @@ class HouseholdDaoManager {
   $$HouseholdMembersTableTableManager get householdMembers =>
       $$HouseholdMembersTableTableManager(
           _db.attachedDatabase, _db.householdMembers);
+  $$FundingAccountsTableTableManager get fundingAccounts =>
+      $$FundingAccountsTableTableManager(
+          _db.attachedDatabase, _db.fundingAccounts);
+  $$AssetHoldingsTableTableManager get assetHoldings =>
+      $$AssetHoldingsTableTableManager(_db.attachedDatabase, _db.assetHoldings);
   $$IncomeSourcesTableTableManager get incomeSources =>
       $$IncomeSourcesTableTableManager(_db.attachedDatabase, _db.incomeSources);
   $$IncomeEntriesTableTableManager get incomeEntries =>
