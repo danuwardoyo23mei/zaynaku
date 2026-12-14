@@ -6,7 +6,7 @@ abstract final class AppEnv {
   static const String appVersion =
       String.fromEnvironment('APP_VERSION', defaultValue: '0.2.0');
   static const int appBuildNumber =
-      int.fromEnvironment('APP_BUILD', defaultValue: 2);
+      int.fromEnvironment('APP_BUILD', defaultValue: 3);
   static const String githubRepo = 'danuwardoyo23mei/zaynaku';
 
   static bool get isCloudSyncConfigured =>
