@@ -75,14 +75,17 @@ abstract final class AchievementCalculator {
     final paidThisWeek =
         billsThisWeek.where((b) => b.status == 'PAID').length;
 
-    // 3. Monthly Priority 1 discipline (no P1 category over-budget)
+    // 3. Monthly Priority 1 discipline (must have real P1 spending and 0 P1 over-budget)
     final p1OverCount = waterfall.overBudgetCategories
         .where((c) => c.category.priority == 1)
         .length;
-    final p1Safe = waterfall.p1.budgetLimit > 0 && p1OverCount == 0;
+    final p1Safe = waterfall.p1.budgetLimit > 0 &&
+        waterfall.p1.spent > 0 &&
+        p1OverCount == 0;
 
-    // 4. Monthly positive cashflow
+    // 4. Monthly positive cashflow (must have both realized income and spending)
     final cashflowOk = waterfall.totalReceivedIncome > 0 &&
+        waterfall.totalSpent > 0 &&
         waterfall.totalSpent <= waterfall.totalReceivedIncome;
 
     return [

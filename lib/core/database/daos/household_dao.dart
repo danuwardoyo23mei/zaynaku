@@ -215,6 +215,15 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           .write(AchievementsCompanion(householdId: Value(newHouseholdId)));
 
       await (delete(households)..where((h) => h.id.equals(oldHouseholdId))).go();
+      // Drop any stale pre-migration `households` outbox updates for the guest UUID
+      // so they never trigger an RLS 42501 error on Supabase.
+      await (delete(syncOutbox)
+            ..where(
+              (s) =>
+                  s.entityType.equals('households') &
+                  s.entityId.equals(oldHouseholdId),
+            ))
+          .go();
       await setMeta(metaActiveHouseholdId, newHouseholdId);
       await setMeta(metaLocalUserId, cloudUserId);
 

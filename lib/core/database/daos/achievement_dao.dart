@@ -26,16 +26,33 @@ class AchievementDao extends DatabaseAccessor<AppDatabase>
   AchievementDao(super.db);
 
   static const _uuid = Uuid();
+  static const String metaLastCelebrationAt = 'last_celebration_notif_at';
 
-  /// Persists evaluated targets and returns ONLY those newly unlocked right now.
+  static String _celebratedMetaKey(AchievementEvaluation item) =>
+      'celebrated:${item.periodType}:${item.periodKey}:${item.code}';
+
+  /// Persists evaluated targets and returns ONLY newly unlocked achievements
+  /// that have not already been celebrated on this device (respecting a 6h cooldown).
   Future<List<AchievementEvaluation>> syncEvaluatedAchievements({
     required String householdId,
     required List<AchievementEvaluation> evaluations,
+    DateTime? nowOverride,
+    Duration celebrationCooldown = const Duration(hours: 6),
   }) async {
     final newlyUnlocked = <AchievementEvaluation>[];
-    final now = DateTime.now().toUtc();
+    final now = (nowOverride ?? DateTime.now()).toUtc();
 
     await transaction(() async {
+      final lastCelebRow = await (select(localMeta)
+            ..where((t) => t.key.equals(metaLastCelebrationAt)))
+          .getSingleOrNull();
+      final lastCelebAt = lastCelebRow != null
+          ? DateTime.tryParse(lastCelebRow.value)?.toUtc()
+          : null;
+      final inCooldown = lastCelebAt != null &&
+          now.difference(lastCelebAt) < celebrationCooldown;
+      var celebratedThisBatch = false;
+
       for (final item in evaluations) {
         final existing = await (select(achievements)
               ..where(
@@ -48,6 +65,7 @@ class AchievementDao extends DatabaseAccessor<AppDatabase>
             .getSingleOrNull();
 
         final nextStatus = item.isAchieved ? 'ACHIEVED' : 'IN_PROGRESS';
+        var unlockedNow = false;
 
         if (existing == null) {
           await into(achievements).insert(
@@ -64,9 +82,7 @@ class AchievementDao extends DatabaseAccessor<AppDatabase>
               updatedAt: Value(now),
             ),
           );
-          if (item.isAchieved) {
-            newlyUnlocked.add(item);
-          }
+          unlockedNow = item.isAchieved;
         } else {
           final wasAchieved = existing.status == 'ACHIEVED';
           await (update(achievements)..where((t) => t.id.equals(existing.id)))
@@ -81,8 +97,23 @@ class AchievementDao extends DatabaseAccessor<AppDatabase>
               updatedAt: Value(now),
             ),
           );
-          if (!wasAchieved && item.isAchieved) {
+          unlockedNow = !wasAchieved && item.isAchieved;
+        }
+
+        if (unlockedNow) {
+          final celebKey = _celebratedMetaKey(item);
+          final alreadyCelebrated = await (select(localMeta)
+                ..where((t) => t.key.equals(celebKey)))
+              .getSingleOrNull();
+
+          if (alreadyCelebrated == null && !inCooldown && !celebratedThisBatch) {
+            await _putMeta(celebKey, now.toIso8601String(), now);
+            await _putMeta(metaLastCelebrationAt, now.toIso8601String(), now);
             newlyUnlocked.add(item);
+            celebratedThisBatch = true;
+          } else if (alreadyCelebrated == null) {
+            // Mark celebrated in metadata so cooldown-suppressed unlocks don't nag later.
+            await _putMeta(celebKey, now.toIso8601String(), now);
           }
         }
       }

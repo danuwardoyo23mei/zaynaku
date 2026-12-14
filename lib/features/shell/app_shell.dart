@@ -22,6 +22,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   StreamSubscription<String>? _billTapSub;
   StreamSubscription<void>? _quickInputTapSub;
   bool _handledLaunch = false;
+  bool _syncingAchievements = false;
+  (String, List<AchievementEvaluation>)? _queuedAchievements;
 
   @override
   void initState() {
@@ -96,39 +98,63 @@ class _AppShellState extends ConsumerState<AppShell> {
     String householdId,
     List<AchievementEvaluation> evaluations,
   ) async {
-    final db = ref.read(appDatabaseProvider);
-    final unlocked = await db.achievementDao.syncEvaluatedAchievements(
-      householdId: householdId,
-      evaluations: evaluations,
-    );
-    if (unlocked.isEmpty) return;
-
-    final prefs = await db.achievementDao.getNotificationPreferences();
-    if (!prefs.celebrationEnabled) return;
-
-    final notif = ref.read(notificationServiceProvider);
-    for (final item in unlocked) {
-      await notif.showCelebrationNotification(item);
+    if (_syncingAchievements) {
+      _queuedAchievements = (householdId, evaluations);
+      return;
     }
+    _syncingAchievements = true;
 
-    if (!mounted) return;
-    final first = unlocked.first;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Hebat! Target "${first.title}" tercapai!'),
-      ),
-    );
+    try {
+      var currentHouseholdId = householdId;
+      var currentEvaluations = evaluations;
+
+      while (true) {
+        final db = ref.read(appDatabaseProvider);
+        final unlocked = await db.achievementDao.syncEvaluatedAchievements(
+          householdId: currentHouseholdId,
+          evaluations: currentEvaluations,
+        );
+
+        if (unlocked.isNotEmpty) {
+          final prefs = await db.achievementDao.getNotificationPreferences();
+          if (prefs.celebrationEnabled) {
+            final first = unlocked.first;
+            await ref
+                .read(notificationServiceProvider)
+                .showCelebrationNotification(first);
+
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Hebat! Target "${first.title}" tercapai!'),
+                ),
+              );
+            }
+          }
+        }
+
+        final queued = _queuedAchievements;
+        _queuedAchievements = null;
+        if (queued == null) break;
+        currentHouseholdId = queued.$1;
+        currentEvaluations = queued.$2;
+      }
+    } finally {
+      _syncingAchievements = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+    final hasCategories = ref.watch(categorySpendingProvider).hasValue;
+    final hasIncomes = ref.watch(incomeEntriesProvider).hasValue;
     ref.watch(billInstancesProvider);
 
     ref.listen<List<AchievementEvaluation>>(
       achievementEvaluationsProvider,
       (_, next) {
-        if (householdId != null) {
+        if (householdId != null && hasCategories && hasIncomes) {
           unawaited(_syncAchievementsAndCelebrate(householdId, next));
         }
       },

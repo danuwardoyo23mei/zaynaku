@@ -7,7 +7,9 @@ import 'package:zaynaku/core/theme/app_colors.dart';
 import 'package:zaynaku/core/theme/app_theme.dart';
 import 'package:zaynaku/core/update/app_update_service.dart';
 import 'package:zaynaku/core/utils/period_helper.dart';
+import 'package:zaynaku/features/achievements/domain/achievement_calculator.dart';
 import 'package:zaynaku/features/assets/domain/net_worth_calculator.dart';
+import 'package:zaynaku/features/budget/domain/waterfall_calculator.dart';
 import 'package:zaynaku/features/reports/domain/monthly_report_calculator.dart';
 
 void main() {
@@ -352,5 +354,91 @@ void main() {
     expect(AppUpdateService.compareVersions('0.2.0', 'v0.2.0'), 0);
     expect(AppUpdateService.compareVersions('0.2.0', '0.2.1'), lessThan(0));
     expect(AppUpdateService.compareVersions('1.0.0', '0.9.9'), greaterThan(0));
+  });
+
+  test('achievements do not unlock on zero spending and never celebrate twice across household migration', () async {
+    final now = DateTime(2026, 12, 15, 10, 0);
+    const emptySpendWaterfall = WaterfallSummary(
+      fixedReceived: 5000000,
+      fixedEstimated: 0,
+      variableReceived: 0,
+      variableEstimated: 0,
+      p1: PriorityTierSummary(priority: 1, budgetLimit: 2000000, spent: 0),
+      p2: PriorityTierSummary(priority: 2, budgetLimit: 500000, spent: 0),
+      p3: PriorityTierSummary(priority: 3, budgetLimit: 250000, spent: 0),
+      overBudgetCategories: [],
+    );
+
+    final emptyEvals = AchievementCalculator.evaluateAll(
+      now: now,
+      periodMonth: '2026-12',
+      activityDateKeys: const {},
+      bills: const [],
+      waterfall: emptySpendWaterfall,
+    );
+    expect(
+      emptyEvals
+          .firstWhere((e) => e.code == AchievementCalculator.codeMonthlyP1Safe)
+          .isAchieved,
+      isFalse,
+    );
+    expect(
+      emptyEvals
+          .firstWhere(
+              (e) => e.code == AchievementCalculator.codeMonthlyCashflowPositive)
+          .isAchieved,
+      isFalse,
+    );
+
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    const p1Eval = AchievementEvaluation(
+      code: AchievementCalculator.codeMonthlyP1Safe,
+      title: 'Penjaga Prioritas 1',
+      description: 'Test',
+      periodType: 'MONTHLY',
+      periodKey: '2026-12',
+      progress: 1,
+      target: 1,
+      isAchieved: true,
+    );
+
+    final first = await db.achievementDao.syncEvaluatedAchievements(
+      householdId: hhId,
+      evaluations: const [p1Eval],
+      nowOverride: now,
+    );
+    expect(first.length, 1);
+
+    // Even if household migrates to a brand-new cloud UUID, do not re-celebrate
+    final second = await db.achievementDao.syncEvaluatedAchievements(
+      householdId: 'cloud-hh-new-id',
+      evaluations: const [p1Eval],
+      nowOverride: now.add(const Duration(hours: 12)),
+    );
+    expect(second, isEmpty);
+  });
+
+  test('migrateLocalGuestToCloudHousehold removes stale guest households outbox row', () async {
+    final oldHhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    await db.householdDao.updateHouseholdSettings(
+      householdId: oldHhId,
+      name: 'Keluarga Danu',
+      monthStartDay: 25,
+    );
+
+    const cloudHhId = '22222222-3333-4444-5555-666666666666';
+    await db.householdDao.migrateLocalGuestToCloudHousehold(
+      oldHouseholdId: oldHhId,
+      newHouseholdId: cloudHhId,
+      newInviteCode: 'ZYN123',
+      cloudUserId: 'cloud-user-1',
+      displayName: 'Danu',
+    );
+
+    final outbox = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    expect(
+      outbox.where((o) => o.entityType == 'households' && o.entityId == oldHhId),
+      isEmpty,
+    );
   });
 }

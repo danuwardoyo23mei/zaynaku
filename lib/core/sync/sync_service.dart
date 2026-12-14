@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_env.dart';
 import '../database/app_database.dart';
+import '../database/daos/household_dao.dart';
 import 'sync_conflict_resolver.dart';
 
 enum SyncEnginePhase { idle, syncing, offline }
@@ -188,6 +189,34 @@ class SyncService {
 
     final payload = jsonDecode(item.payloadJson) as Map<String, dynamic>;
     final table = item.entityType;
+    final activeHouseholdId =
+        await db.householdDao.getMeta(HouseholdDao.metaActiveHouseholdId);
+
+    if (table == 'households') {
+      // Only update the currently active cloud household; discard stale guest household rows.
+      if (activeHouseholdId != null && item.entityId != activeHouseholdId) {
+        return;
+      }
+      final updatePayload = Map<String, dynamic>.from(payload)..remove('id');
+      await client
+          .from('households')
+          .update(updatePayload)
+          .eq('id', item.entityId);
+      return;
+    }
+
+    // Self-heal any queued child records that still carry an old deleted guest household_id.
+    final payloadHhId = payload['household_id'] as String?;
+    if (activeHouseholdId != null &&
+        payloadHhId != null &&
+        payloadHhId != activeHouseholdId) {
+      final oldExists = await (db.select(db.households)
+            ..where((h) => h.id.equals(payloadHhId)))
+          .getSingleOrNull();
+      if (oldExists == null) {
+        payload['household_id'] = activeHouseholdId;
+      }
+    }
 
     // Idempotent upsert (even soft deletes set `deleted_at` via upsert).
     await client.from(table).upsert(payload);
