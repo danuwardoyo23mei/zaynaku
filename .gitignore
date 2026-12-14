@@ -12,5 +12,8 @@ build/
 **/ios/Pods/
 .env
 *.iml
+*.jks
+*.p12
+*.keystore
 .idea/
 .vscode/

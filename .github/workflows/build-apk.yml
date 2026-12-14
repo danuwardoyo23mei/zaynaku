@@ -53,10 +53,13 @@ jobs:
       - name: Decode Release Keystore (if configured)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/release-keystore.jks
+            keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASSWORD" >/dev/null
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/release-keystore.jks" >> $GITHUB_ENV
+            echo "Release keystore decoded and verified."
           else
             echo "KEYSTORE_BASE64 secret not set; falling back to debug keystore."
           fi
