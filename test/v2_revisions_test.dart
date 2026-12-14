@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:zaynaku/core/database/app_database.dart';
 import 'package:zaynaku/core/theme/app_colors.dart';
 import 'package:zaynaku/core/theme/app_theme.dart';
+import 'package:zaynaku/core/update/app_update_service.dart';
 import 'package:zaynaku/core/utils/period_helper.dart';
 import 'package:zaynaku/features/assets/domain/net_worth_calculator.dart';
 import 'package:zaynaku/features/reports/domain/monthly_report_calculator.dart';
@@ -344,5 +345,12 @@ void main() {
     expect(netWorth.totalInvestmentGain, 1000000);
     expect(netWorth.totalInstallmentDebt, 2000000);
     expect(netWorth.netWorth, 10000000); // 4jt + 8jt - 2jt
+  });
+
+  test('AppUpdateService compares semantic version tags accurately', () {
+    expect(AppUpdateService.compareVersions('v0.3.0', '0.2.0'), greaterThan(0));
+    expect(AppUpdateService.compareVersions('0.2.0', 'v0.2.0'), 0);
+    expect(AppUpdateService.compareVersions('0.2.0', '0.2.1'), lessThan(0));
+    expect(AppUpdateService.compareVersions('1.0.0', '0.9.9'), greaterThan(0));
   });
 }

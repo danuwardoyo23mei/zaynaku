@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/app_env.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/update/app_update_service.dart';
 
 class HouseholdSettingsSheet extends ConsumerStatefulWidget {
   const HouseholdSettingsSheet({super.key});
@@ -298,11 +300,96 @@ class _HouseholdSettingsSheetState
                   ),
                 ),
               ],
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.system_update_rounded,
+                        color: AppColors.primarySage,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Versi Aplikasi',
+                              style: textTheme.titleSmall,
+                            ),
+                            Text(
+                              'v${AppEnv.appVersion} (Build ${AppEnv.appBuildNumber})',
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: _busy ? null : () => _checkAppUpdate(context),
+                        child: const Text('Cek Update'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _checkAppUpdate(BuildContext context) async {
+    await _runAction(() async {
+      final info = await AppUpdateService.checkLatestRelease();
+      if (!context.mounted) return;
+
+      if (!info.hasUpdate) {
+        setState(() {
+          _statusMsg =
+              'Aplikasi sudah versi terbaru (v${info.currentVersion}).';
+        });
+        return;
+      }
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Update Tersedia • v${info.latestVersion}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Versi terpasang: v${info.currentVersion}',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                if (info.releaseNotes.trim().isNotEmpty)
+                  Text(info.releaseNotes.trim()),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Nanti'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await AppUpdateService.launchUpdateDownload(info);
+              },
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: const Text('Download APK'),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   Future<void> _showEditHouseholdDialog(
