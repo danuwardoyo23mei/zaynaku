@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zaynaku/core/database/app_database.dart';
+import 'package:zaynaku/core/database/daos/household_dao.dart';
 import 'package:zaynaku/core/theme/app_colors.dart';
 import 'package:zaynaku/core/theme/app_theme.dart';
 import 'package:zaynaku/core/update/app_update_service.dart';
@@ -439,6 +440,31 @@ void main() {
     expect(
       outbox.where((o) => o.entityType == 'households' && o.entityId == oldHhId),
       isEmpty,
+    );
+  });
+
+  test('updateMemberDisplayName persists nickname in householdMembers, LocalMeta, and outbox', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final userId =
+        await db.householdDao.getMeta(HouseholdDao.metaLocalUserId) ?? '';
+
+    await db.householdDao.updateMemberDisplayName(
+      householdId: hhId,
+      userId: userId,
+      displayName: 'Ayah Danu',
+    );
+
+    final members = await db.householdDao.watchHouseholdMembers(hhId).first;
+    expect(members.single.displayName, 'Ayah Danu');
+    expect(
+      await db.householdDao.getMeta(HouseholdDao.metaMemberDisplayName),
+      'Ayah Danu',
+    );
+
+    final outbox = await db.financeDao.getPendingOutboxBatch(limit: 20);
+    expect(
+      outbox.any((o) => o.entityType == 'household_members'),
+      isTrue,
     );
   });
 }

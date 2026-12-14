@@ -249,6 +249,8 @@ class SyncService {
     if (record.isEmpty) return;
 
     switch (payload.table) {
+      case 'household_members':
+        await _mergeRemoteMember(record);
       case 'funding_accounts':
         await _mergeRemoteFundingAccount(record);
       case 'asset_holdings':
@@ -262,6 +264,35 @@ class SyncService {
       case 'bill_instances':
         await _mergeRemoteBillInstance(record);
     }
+  }
+
+  Future<void> _mergeRemoteMember(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.householdMembers)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.householdMembers).insertOnConflictUpdate(
+          HouseholdMembersCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            userId: r['user_id'] as String,
+            displayName: r['display_name'] as String,
+            role: Value((r['role'] as String?) ?? 'PARTNER'),
+            updatedAt: Value(remoteUpdated),
+          ),
+        );
   }
 
   Future<void> _mergeRemoteFundingAccount(Map<String, dynamic> r) async {

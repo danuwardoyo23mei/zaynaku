@@ -37,6 +37,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
   static const String metaQuietStartMinutes = 'quiet_start_minutes';
   static const String metaQuietEndMinutes = 'quiet_end_minutes';
   static const String metaDefaultAccountsSeeded = 'default_funding_accounts_seeded';
+  static const String metaMemberDisplayName = 'member_display_name';
 
   Future<String?> getMeta(String key) async {
     final row = await (select(localMeta)..where((t) => t.key.equals(key)))
@@ -226,6 +227,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           .go();
       await setMeta(metaActiveHouseholdId, newHouseholdId);
       await setMeta(metaLocalUserId, cloudUserId);
+      await setMeta(metaMemberDisplayName, displayName.trim());
 
       // Enqueue parent tables first, then child tables so foreign keys resolve cleanly.
       final accounts = await (select(fundingAccounts)
@@ -370,9 +372,59 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
   Future<void> switchActiveHousehold({
     required String householdId,
     required String userId,
+    String? displayName,
   }) async {
     await setMeta(metaActiveHouseholdId, householdId);
     await setMeta(metaLocalUserId, userId);
+    if (displayName != null && displayName.trim().isNotEmpty) {
+      await setMeta(metaMemberDisplayName, displayName.trim());
+    }
+  }
+
+  Future<void> updateMemberDisplayName({
+    required String householdId,
+    required String userId,
+    required String displayName,
+  }) async {
+    final trimmed = displayName.trim();
+    if (trimmed.isEmpty) return;
+    final now = DateTime.now().toUtc();
+
+    await transaction(() async {
+      await setMeta(metaMemberDisplayName, trimmed);
+
+      var member = await (select(householdMembers)
+            ..where(
+              (m) =>
+                  m.householdId.equals(householdId) & m.userId.equals(userId),
+            ))
+          .getSingleOrNull();
+
+      member ??= await (select(householdMembers)
+            ..where((m) => m.householdId.equals(householdId))
+            ..limit(1))
+          .getSingleOrNull();
+
+      if (member != null) {
+        await (update(householdMembers)
+              ..where((m) => m.id.equals(member!.id)))
+            .write(
+          HouseholdMembersCompanion(
+            displayName: Value(trimmed),
+            updatedAt: Value(now),
+          ),
+        );
+
+        await _enqueue('household_members', member.id, {
+          'id': member.id,
+          'household_id': householdId,
+          'user_id': member.userId,
+          'display_name': trimmed,
+          'role': member.role,
+          'updated_at': now.toIso8601String(),
+        });
+      }
+    });
   }
 
   Future<void> _enqueue(

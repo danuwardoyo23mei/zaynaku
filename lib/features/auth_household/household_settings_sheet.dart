@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_env.dart';
+import '../../core/database/daos/household_dao.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/update/app_update_service.dart';
@@ -19,12 +20,28 @@ class _HouseholdSettingsSheetState
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
-  final _displayNameCtrl = TextEditingController(text: 'Pasangan');
+  final _displayNameCtrl = TextEditingController();
   final _inviteCodeCtrl = TextEditingController();
   bool _isSignUp = false;
   bool _obscurePassword = true;
+  bool _displayNameLoaded = false;
   bool _busy = false;
   String? _statusMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      final saved = await ref
+          .read(appDatabaseProvider)
+          .householdDao
+          .getMeta(HouseholdDao.metaMemberDisplayName);
+      if (mounted && !_displayNameLoaded && saved != null && saved.isNotEmpty) {
+        _displayNameCtrl.text = saved;
+        _displayNameLoaded = true;
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -64,6 +81,20 @@ class _HouseholdSettingsSheetState
     if (_nameCtrl.text.isEmpty && household != null) {
       _nameCtrl.text = household.name;
     }
+
+    if (!_displayNameLoaded && members.isNotEmpty) {
+      final matchedMember = user != null
+          ? members.where((m) => m.userId == user.id).firstOrNull
+          : null;
+      final fallbackName = matchedMember?.displayName ?? members.first.displayName;
+      if (_displayNameCtrl.text.isEmpty && fallbackName.isNotEmpty) {
+        _displayNameCtrl.text = fallbackName;
+        _displayNameLoaded = true;
+      }
+    }
+
+    final alreadySyncedMember =
+        user != null && members.any((m) => m.userId == user.id);
 
     return SafeArea(
       child: Padding(
@@ -116,6 +147,36 @@ class _HouseholdSettingsSheetState
                           'Mulai periode tiap tanggal ${household.monthStartDay} • ${members.length} anggota terdaftar',
                           style: textTheme.bodySmall,
                         ),
+                        if (members.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final m in members)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.lightSurfaceVariant,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColors.lightBorder,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${m.displayName} (${m.role == "OWNER" ? "Utama" : "Pasangan"})',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: AppColors.lightTextPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -240,26 +301,61 @@ class _HouseholdSettingsSheetState
                   ),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _displayNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Panggilan Anda di Keluarga',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _displayNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nama Panggilan Anda di Keluarga',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: (_busy || household == null)
+                          ? null
+                          : () => _runAction(() async {
+                                final nextName = _displayNameCtrl.text.trim();
+                                if (nextName.isEmpty) return;
+                                await ref
+                                    .read(appDatabaseProvider)
+                                    .householdDao
+                                    .updateMemberDisplayName(
+                                      householdId: household.id,
+                                      userId: user.id,
+                                      displayName: nextName,
+                                    );
+                                await ref.read(syncServiceProvider).flushOutbox();
+                                if (mounted) {
+                                  setState(() {
+                                    _displayNameLoaded = true;
+                                    _statusMsg =
+                                        'Nama panggilan "$nextName" disimpan!';
+                                  });
+                                }
+                              }),
+                      child: const Text('Simpan'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
-                if (household != null)
+                if (household != null && !alreadySyncedMember)
                   FilledButton.tonal(
                     onPressed: _busy
                         ? null
                         : () => _runAction(() async {
+                              final nameToSave = _displayNameCtrl.text.trim().isEmpty
+                                  ? 'Pengelola Utama'
+                                  : _displayNameCtrl.text.trim();
                               await collab.upgradeGuestHouseholdToCloud(
                                 currentLocalHouseholdId: household.id,
                                 householdName: _nameCtrl.text.isEmpty
                                     ? household.name
                                     : _nameCtrl.text,
-                                displayName: _displayNameCtrl.text,
+                                displayName: nameToSave,
                                 monthStartDay: household.monthStartDay,
                               );
                               ref.invalidate(activeHouseholdIdProvider);
@@ -271,6 +367,54 @@ class _HouseholdSettingsSheetState
                               }
                             }),
                     child: const Text('Sinkronkan Ruang Keluarga Ini ke Cloud'),
+                  )
+                else if (household != null && alreadySyncedMember)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySageSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.cloud_done_outlined,
+                          size: 18,
+                          color: AppColors.safeGreen,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Ruang keluarga terhubung ke cloud',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.safeGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _runAction(() async {
+                                    final sync = ref.read(syncServiceProvider);
+                                    await sync.pullFullHouseholdSnapshot(
+                                      household.id,
+                                    );
+                                    await sync.flushOutbox();
+                                    if (mounted) {
+                                      setState(() {
+                                        _statusMsg =
+                                            'Sinkronisasi cloud selesai!';
+                                      });
+                                    }
+                                  }),
+                          child: const Text('Sinkronkan'),
+                        ),
+                      ],
+                    ),
                   ),
                 const SizedBox(height: 12),
                 Row(

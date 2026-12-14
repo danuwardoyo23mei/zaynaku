@@ -4,9 +4,9 @@ abstract final class AppEnv {
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
   static const String appVersion =
-      String.fromEnvironment('APP_VERSION', defaultValue: '0.2.4');
+      String.fromEnvironment('APP_VERSION', defaultValue: '0.2.5');
   static const int appBuildNumber =
-      int.fromEnvironment('APP_BUILD', defaultValue: 8);
+      int.fromEnvironment('APP_BUILD', defaultValue: 9);
   static const String githubRepo = 'danuwardoyo23mei/zaynaku';
 
   static bool get isCloudSyncConfigured =>

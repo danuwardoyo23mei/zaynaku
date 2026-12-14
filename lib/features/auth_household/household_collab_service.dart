@@ -105,6 +105,7 @@ class HouseholdCollabService {
     await db.householdDao.switchActiveHousehold(
       householdId: joinedHouseholdId,
       userId: user.id,
+      displayName: displayName,
     );
     await syncService.pullFullHouseholdSnapshot(joinedHouseholdId);
     await syncService.start(joinedHouseholdId);
