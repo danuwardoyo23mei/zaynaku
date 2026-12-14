@@ -22,6 +22,7 @@ class _HouseholdSettingsSheetState
   final _displayNameCtrl = TextEditingController(text: 'Pasangan');
   final _inviteCodeCtrl = TextEditingController();
   bool _isSignUp = false;
+  bool _obscurePassword = true;
   bool _busy = false;
   String? _statusMsg;
 
@@ -179,11 +180,24 @@ class _HouseholdSettingsSheetState
                 const SizedBox(height: 8),
                 TextField(
                   controller: _passCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
+                  obscureText: _obscurePassword,
+                  decoration: InputDecoration(
                     labelText: 'Password',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      tooltip: _obscurePassword
+                          ? 'Tampilkan password'
+                          : 'Sembunyikan password',
+                      onPressed: () => setState(
+                        () => _obscurePassword = !_obscurePassword,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -199,6 +213,14 @@ class _HouseholdSettingsSheetState
                                     password: _passCtrl.text,
                                     isSignUp: _isSignUp,
                                   );
+                                  if (mounted &&
+                                      _isSignUp &&
+                                      collab.currentUser == null) {
+                                    setState(() {
+                                      _statusMsg =
+                                          'Akun dibuat! Periksa inbox email untuk konfirmasi (atau matikan Confirm email di Supabase Authentication).';
+                                    });
+                                  }
                                 }),
                         child: Text(_isSignUp ? 'Daftar Akun' : 'Masuk Cloud'),
                       ),
