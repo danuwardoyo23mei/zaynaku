@@ -356,38 +356,8 @@ class _HouseholdSettingsSheetState
 
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Update Tersedia • v${info.latestVersion}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Versi terpasang: v${info.currentVersion}',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 8),
-                if (info.releaseNotes.trim().isNotEmpty)
-                  Text(info.releaseNotes.trim()),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Nanti'),
-            ),
-            FilledButton.icon(
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await AppUpdateService.launchUpdateDownload(info);
-              },
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Download APK'),
-            ),
-          ],
-        ),
+        barrierDismissible: false,
+        builder: (ctx) => _InAppUpdateDialog(info: info),
       );
     });
   }
@@ -456,6 +426,196 @@ class _HouseholdSettingsSheetState
           ],
         ),
       ),
+    );
+  }
+}
+
+class _InAppUpdateDialog extends StatefulWidget {
+  const _InAppUpdateDialog({required this.info});
+
+  final AppUpdateInfo info;
+
+  @override
+  State<_InAppUpdateDialog> createState() => _InAppUpdateDialogState();
+}
+
+class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
+  bool _downloading = false;
+  bool _cancelled = false;
+  bool _needsPermission = false;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+  String? _downloadedApkPath;
+  String? _errorMsg;
+
+  Future<void> _startDownloadAndInstall() async {
+    final apkUrl = widget.info.downloadUrl;
+    if (apkUrl == null || apkUrl.isEmpty) {
+      await AppUpdateService.launchFallbackUrl(widget.info);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+
+    setState(() {
+      _downloading = true;
+      _cancelled = false;
+      _needsPermission = false;
+      _errorMsg = null;
+      _receivedBytes = 0;
+      _totalBytes = 0;
+    });
+
+    try {
+      final path = await AppUpdateService.downloadApkWithProgress(
+        url: apkUrl,
+        isCancelled: () => _cancelled,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _receivedBytes = received;
+            _totalBytes = total;
+          });
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _downloadedApkPath = path;
+      });
+      await _triggerInstall(path);
+    } catch (e) {
+      if (!mounted) return;
+      if (_cancelled) {
+        await AppUpdateService.cleanupCachedInstallers();
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _downloading = false;
+        _errorMsg = 'Gagal mengunduh update: $e';
+      });
+    }
+  }
+
+  Future<void> _triggerInstall(String path) async {
+    try {
+      final res = await AppUpdateService.installApk(path);
+      if (!mounted) return;
+      if (res == ApkInstallResult.needPermission) {
+        setState(() => _needsPermission = true);
+      } else {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMsg = 'Gagal membuka installer: $e');
+    }
+  }
+
+  Future<void> _cancelAndCleanup() async {
+    _cancelled = true;
+    await AppUpdateService.cleanupCachedInstallers();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final progress = _totalBytes > 0
+        ? (_receivedBytes / _totalBytes).clamp(0.0, 1.0)
+        : null;
+    final pctText = progress != null
+        ? '${(progress * 100).toStringAsFixed(0)}%'
+        : AppUpdateService.formatBytesMb(_receivedBytes);
+
+    return AlertDialog(
+      title: Text('Update Tersedia • v${widget.info.latestVersion}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Versi terpasang: v${widget.info.currentVersion}',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            if (_downloading) ...[
+              Text(
+                'Mengunduh pembaruan di dalam aplikasi... $pctText',
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _totalBytes > 0
+                    ? '${AppUpdateService.formatBytesMb(_receivedBytes)} / ${AppUpdateService.formatBytesMb(_totalBytes)}'
+                    : AppUpdateService.formatBytesMb(_receivedBytes),
+                style: textTheme.bodySmall,
+              ),
+            ] else if (_needsPermission && _downloadedApkPath != null) ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.sunnyGoldSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Aktifkan "Izinkan dari sumber ini" pada setelan Android yang terbuka, lalu kembali ke sini dan tekan Pasang Sekarang. File installer akan otomatis dihapus setelah selesai.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.lightTextPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ] else ...[
+              if (widget.info.releaseNotes.trim().isNotEmpty)
+                Text(widget.info.releaseNotes.trim()),
+              const SizedBox(height: 8),
+              Text(
+                'File installer diunduh langsung dan akan otomatis dihapus setelah pembaruan selesai.',
+                style: textTheme.bodySmall,
+              ),
+            ],
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _errorMsg!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.overTerracotta,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _cancelAndCleanup,
+          child: const Text('Batal'),
+        ),
+        if (_needsPermission && _downloadedApkPath != null)
+          FilledButton.icon(
+            onPressed: () => _triggerInstall(_downloadedApkPath!),
+            icon: const Icon(Icons.install_mobile_rounded, size: 18),
+            label: const Text('Pasang Sekarang'),
+          )
+        else if (!_downloading)
+          FilledButton.icon(
+            onPressed: _startDownloadAndInstall,
+            icon: const Icon(Icons.system_update_rounded, size: 18),
+            label: const Text('Update Sekarang'),
+          ),
+      ],
     );
   }
 }

@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/app_env.dart';
 
@@ -23,14 +26,23 @@ class AppUpdateInfo {
   final String releasePageUrl;
 }
 
+enum ApkInstallResult { launched, needPermission }
+
 abstract final class AppUpdateService {
+  static const MethodChannel _channel =
+      MethodChannel('com.zaynaku.app.zaynaku/app_updater');
+
   /// Compares semantic versions like `0.2.0` vs `v0.3.0` (returns > 0 if `a > b`).
   static int compareVersions(String a, String b) {
     List<int> parse(String raw) {
-      final clean = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
+      final clean =
+          raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
       return clean
           .split('.')
-          .map((part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+          .map(
+            (part) =>
+                int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
+          )
           .toList();
     }
 
@@ -45,8 +57,29 @@ abstract final class AppUpdateService {
     return 0;
   }
 
+  static String formatBytesMb(int bytes) {
+    final mb = bytes / (1024 * 1024);
+    return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  static Future<Directory> _updatesDir() async {
+    final cacheRoot = await getTemporaryDirectory();
+    return Directory(p.join(cacheRoot.path, 'updates'));
+  }
+
+  /// Removes all cached `.apk` and partial `.part` installers so storage stays clean.
+  static Future<void> cleanupCachedInstallers() async {
+    try {
+      final dir = await _updatesDir();
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
   static Future<AppUpdateInfo> checkLatestRelease() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final uri = Uri.parse(
         'https://api.github.com/repos/${AppEnv.githubRepo}/releases/latest',
@@ -112,9 +145,79 @@ abstract final class AppUpdateService {
     }
   }
 
-  static Future<bool> launchUpdateDownload(AppUpdateInfo info) async {
+  /// Downloads the APK directly inside Zaynaku with streaming progress.
+  static Future<String> downloadApkWithProgress({
+    required String url,
+    required void Function(int receivedBytes, int totalBytes) onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    await cleanupCachedInstallers();
+    final dir = await _updatesDir();
+    await dir.create(recursive: true);
+
+    final partPath = p.join(dir.path, 'zaynaku-update.apk.part');
+    final finalPath = p.join(dir.path, 'zaynaku-update.apk');
+    final partFile = File(partPath);
+    final sink = partFile.openWrite();
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
+    var completed = false;
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('User-Agent', 'Zaynaku-App/${AppEnv.appVersion}');
+      final res = await req.close();
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException('Gagal unduh APK (HTTP ${res.statusCode})');
+      }
+
+      final totalBytes = res.contentLength > 0 ? res.contentLength : 0;
+      var receivedBytes = 0;
+
+      await for (final chunk in res) {
+        if (isCancelled != null && isCancelled()) {
+          throw StateError('CANCELLED');
+        }
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        onProgress(receivedBytes, totalBytes);
+      }
+
+      await sink.flush();
+      await sink.close();
+
+      final targetFile = File(finalPath);
+      if (await targetFile.exists()) {
+        await targetFile.delete();
+      }
+      await partFile.rename(finalPath);
+      completed = true;
+      return finalPath;
+    } finally {
+      if (!completed) {
+        try {
+          await sink.close();
+        } catch (_) {}
+        await cleanupCachedInstallers();
+      }
+      client.close(force: true);
+    }
+  }
+
+  static Future<ApkInstallResult> installApk(String apkPath) async {
+    final res = await _channel.invokeMethod<String>(
+      'installApk',
+      {'path': apkPath},
+    );
+    if (res == 'NEED_PERMISSION') {
+      return ApkInstallResult.needPermission;
+    }
+    return ApkInstallResult.launched;
+  }
+
+  static Future<bool> launchFallbackUrl(AppUpdateInfo info) async {
     final target = info.downloadUrl ?? info.releasePageUrl;
-    final uri = Uri.parse(target);
-    return launchUrl(uri, mode: LaunchMode.externalApplication);
+    return launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
   }
 }
