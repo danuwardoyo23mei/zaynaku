@@ -1,0 +1,386 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/app_env.dart';
+import '../database/app_database.dart';
+import 'sync_conflict_resolver.dart';
+
+enum SyncEnginePhase { idle, syncing, offline }
+
+class SyncService {
+  SyncService({
+    required this.db,
+    SupabaseClient? supabase,
+    Connectivity? connectivity,
+  })  : _supabase = supabase,
+        _connectivity = connectivity ?? Connectivity();
+
+  final AppDatabase db;
+  final SupabaseClient? _supabase;
+  final Connectivity _connectivity;
+
+  final _phaseController = StreamController<SyncEnginePhase>.broadcast();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  RealtimeChannel? _realtimeChannel;
+  bool _isFlushing = false;
+  bool _isOnline = true;
+
+  Stream<SyncEnginePhase> get phaseStream => _phaseController.stream;
+  bool get isOnline => _isOnline;
+
+  Future<void> start(String householdId) async {
+    final initialResults = await _connectivity.checkConnectivity();
+    _isOnline = _hasNetwork(initialResults);
+    _emitPhase(_isOnline ? SyncEnginePhase.idle : SyncEnginePhase.offline);
+
+    _connectivitySub?.cancel();
+    _connectivitySub = _connectivity.onConnectivityChanged.listen((results) {
+      final nowOnline = _hasNetwork(results);
+      _isOnline = nowOnline;
+      if (nowOnline) {
+        _emitPhase(SyncEnginePhase.idle);
+        unawaited(flushOutbox());
+      } else {
+        _emitPhase(SyncEnginePhase.offline);
+      }
+    });
+
+    if (AppEnv.isCloudSyncConfigured && _supabase != null) {
+      _subscribeRealtime(householdId);
+      if (_isOnline) {
+        unawaited(flushOutbox());
+      }
+    }
+  }
+
+  bool _hasNetwork(List<ConnectivityResult> results) {
+    return results.any((r) => r != ConnectivityResult.none);
+  }
+
+  /// Pulls existing cloud household records into local SQLite (used after joining via invite code).
+  Future<void> pullFullHouseholdSnapshot(String householdId) async {
+    final client = _supabase;
+    if (!AppEnv.isCloudSyncConfigured || client == null) return;
+    if (client.auth.currentUser == null) return;
+
+    final hh = await client
+        .from('households')
+        .select()
+        .eq('id', householdId)
+        .maybeSingle();
+    if (hh != null) {
+      await db.into(db.households).insertOnConflictUpdate(
+            HouseholdsCompanion.insert(
+              id: hh['id'] as String,
+              name: hh['name'] as String,
+              inviteCode: hh['invite_code'] as String,
+              monthStartDay: Value((hh['month_start_day'] as num?)?.toInt() ?? 1),
+              updatedAt: Value(DateTime.parse(hh['updated_at'] as String).toUtc()),
+            ),
+          );
+    }
+
+    final members = await client
+        .from('household_members')
+        .select()
+        .eq('household_id', householdId);
+    for (final m in members) {
+      await db.into(db.householdMembers).insertOnConflictUpdate(
+            HouseholdMembersCompanion.insert(
+              id: m['id'] as String,
+              householdId: m['household_id'] as String,
+              userId: m['user_id'] as String,
+              displayName: m['display_name'] as String,
+              role: Value((m['role'] as String?) ?? 'PARTNER'),
+              updatedAt: Value(DateTime.parse(m['updated_at'] as String).toUtc()),
+            ),
+          );
+    }
+
+    final cats = await client
+        .from('budget_categories')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in cats) {
+      await _mergeRemoteCategory(r);
+    }
+
+    final incomes = await client
+        .from('income_entries')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in incomes) {
+      await _mergeRemoteIncomeEntry(r);
+    }
+
+    final bills = await client
+        .from('bill_instances')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in bills) {
+      await _mergeRemoteBillInstance(r);
+    }
+
+    final txs = await client
+        .from('transactions')
+        .select()
+        .eq('household_id', householdId);
+    for (final r in txs) {
+      await _mergeRemoteTransaction(r);
+    }
+  }
+
+  /// Flushes local outbox mutations in FIFO order with idempotency.
+  Future<void> flushOutbox() async {
+    if (_isFlushing || !_isOnline) return;
+    if (!AppEnv.isCloudSyncConfigured || _supabase == null) return;
+    if (_supabase.auth.currentUser == null) return;
+
+    _isFlushing = true;
+    _emitPhase(SyncEnginePhase.syncing);
+
+    try {
+      while (true) {
+        final batch = await db.financeDao.getPendingOutboxBatch(limit: 25);
+        if (batch.isEmpty) break;
+
+        for (final item in batch) {
+          try {
+            await _pushMutation(item);
+            await db.financeDao.markOutboxItemSynced(item.localSeq);
+          } catch (_) {
+            await db.financeDao.incrementOutboxRetry(item.localSeq);
+            return;
+          }
+        }
+      }
+    } finally {
+      _isFlushing = false;
+      _emitPhase(_isOnline ? SyncEnginePhase.idle : SyncEnginePhase.offline);
+    }
+  }
+
+  Future<void> _pushMutation(SyncOutboxData item) async {
+    final client = _supabase;
+    if (client == null) return;
+
+    final payload = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+    final table = item.entityType;
+
+    // Idempotent upsert (even soft deletes set `deleted_at` via upsert).
+    await client.from(table).upsert(payload);
+  }
+
+  void _subscribeRealtime(String householdId) {
+    final client = _supabase;
+    if (client == null) return;
+
+    _realtimeChannel?.unsubscribe();
+    _realtimeChannel = client
+        .channel('household:$householdId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'household_id',
+            value: householdId,
+          ),
+          callback: (payload) {
+            unawaited(_applyRemoteChange(payload));
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _applyRemoteChange(PostgresChangePayload payload) async {
+    final record = payload.newRecord;
+    if (record.isEmpty) return;
+
+    switch (payload.table) {
+      case 'transactions':
+        await _mergeRemoteTransaction(record);
+      case 'budget_categories':
+        await _mergeRemoteCategory(record);
+      case 'income_entries':
+        await _mergeRemoteIncomeEntry(record);
+      case 'bill_instances':
+        await _mergeRemoteBillInstance(record);
+    }
+  }
+
+  Future<void> _mergeRemoteTransaction(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.transactions)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.transactions).insertOnConflictUpdate(
+          TransactionsCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            categoryId: Value(r['category_id'] as String?),
+            billInstanceId: Value(r['bill_instance_id'] as String?),
+            txType: Value((r['tx_type'] as String?) ?? 'EXPENSE'),
+            amount: (r['amount'] as num).toInt(),
+            note: Value((r['note'] as String?) ?? ''),
+            occurredAt: DateTime.parse(r['occurred_at'] as String).toUtc(),
+            mutationId: Value(r['mutation_id'] as String?),
+            createdBy: Value(r['created_by'] as String?),
+            updatedAt: Value(remoteUpdated),
+            deletedAt: Value(
+              r['deleted_at'] != null
+                  ? DateTime.parse(r['deleted_at'] as String).toUtc()
+                  : null,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _mergeRemoteCategory(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.budgetCategories)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.budgetCategories).insertOnConflictUpdate(
+          BudgetCategoriesCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            name: r['name'] as String,
+            priority: (r['priority'] as num).toInt(),
+            monthlyLimit: Value((r['monthly_limit'] as num).toInt()),
+            iconKey: Value((r['icon_key'] as String?) ?? 'wallet'),
+            sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+            isActive: Value((r['is_active'] as bool?) ?? true),
+            updatedAt: Value(remoteUpdated),
+            deletedAt: Value(
+              r['deleted_at'] != null
+                  ? DateTime.parse(r['deleted_at'] as String).toUtc()
+                  : null,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _mergeRemoteIncomeEntry(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+
+    final existing = await (db.select(db.incomeEntries)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteLww(
+          localUpdatedAt: existing.updatedAt,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.incomeEntries).insertOnConflictUpdate(
+          IncomeEntriesCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            sourceId: Value(r['source_id'] as String?),
+            title: r['title'] as String,
+            incomeType: r['income_type'] as String,
+            periodMonth: r['period_month'] as String,
+            status: Value((r['status'] as String?) ?? 'ESTIMATED'),
+            amount: (r['amount'] as num).toInt(),
+            receivedAt: Value(
+              r['received_at'] != null
+                  ? DateTime.parse(r['received_at'] as String).toUtc()
+                  : null,
+            ),
+            updatedAt: Value(remoteUpdated),
+            deletedAt: Value(
+              r['deleted_at'] != null
+                  ? DateTime.parse(r['deleted_at'] as String).toUtc()
+                  : null,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _mergeRemoteBillInstance(Map<String, dynamic> r) async {
+    final id = r['id'] as String?;
+    if (id == null) return;
+    final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
+    final remoteStatus = (r['status'] as String?) ?? 'UPCOMING';
+
+    final existing = await (db.select(db.billInstances)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (existing != null &&
+        !SyncConflictResolver.shouldApplyRemoteBillInstance(
+          localStatus: existing.status,
+          localUpdatedAt: existing.updatedAt,
+          remoteStatus: remoteStatus,
+          remoteUpdatedAt: remoteUpdated,
+        )) {
+      return;
+    }
+
+    await db.into(db.billInstances).insertOnConflictUpdate(
+          BillInstancesCompanion.insert(
+            id: id,
+            householdId: r['household_id'] as String,
+            templateId: r['template_id'] as String,
+            categoryId: Value(r['category_id'] as String?),
+            title: r['title'] as String,
+            estimatedAmount: Value((r['estimated_amount'] as num).toInt()),
+            periodKey: r['period_key'] as String,
+            dueAt: DateTime.parse(r['due_at'] as String).toUtc(),
+            status: Value(remoteStatus),
+            snoozedUntil: Value(
+              r['snoozed_until'] != null
+                  ? DateTime.parse(r['snoozed_until'] as String).toUtc()
+                  : null,
+            ),
+            paidTransactionId: Value(r['paid_transaction_id'] as String?),
+            updatedBy: Value(r['updated_by'] as String?),
+            updatedAt: Value(remoteUpdated),
+          ),
+        );
+  }
+
+  void _emitPhase(SyncEnginePhase phase) {
+    if (!_phaseController.isClosed) {
+      _phaseController.add(phase);
+    }
+  }
+
+  Future<void> dispose() async {
+    await _connectivitySub?.cancel();
+    await _realtimeChannel?.unsubscribe();
+    await _phaseController.close();
+  }
+}

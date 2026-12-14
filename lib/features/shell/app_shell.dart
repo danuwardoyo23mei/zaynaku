@@ -1,0 +1,178 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/providers/app_providers.dart';
+import '../../features/achievements/domain/achievement_calculator.dart';
+import '../transactions/quick_input_sheet.dart';
+
+class AppShell extends ConsumerStatefulWidget {
+  const AppShell({
+    super.key,
+    required this.navigationShell,
+  });
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  StreamSubscription<String>? _billTapSub;
+  StreamSubscription<void>? _quickInputTapSub;
+  bool _handledLaunch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final notif = ref.read(notificationServiceProvider);
+    _billTapSub = notif.billTapStream.listen((billInstanceId) {
+      unawaited(_openPreFilledBillQuickInput(billInstanceId));
+    });
+    _quickInputTapSub = notif.quickInputTapStream.listen((_) {
+      if (mounted) _openQuickInput(context);
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_handledLaunch) return;
+      _handledLaunch = true;
+      final launchBillId = ref.read(launchBillInstanceIdProvider);
+      if (launchBillId != null && launchBillId.isNotEmpty) {
+        ref.read(launchBillInstanceIdProvider.notifier).state = null;
+        unawaited(_openPreFilledBillQuickInput(launchBillId));
+        return;
+      }
+      if (ref.read(launchQuickInputProvider)) {
+        ref.read(launchQuickInputProvider.notifier).state = false;
+        _openQuickInput(context);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _billTapSub?.cancel();
+    _quickInputTapSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _openPreFilledBillQuickInput(String billInstanceId) async {
+    final bill = await ref
+        .read(appDatabaseProvider)
+        .billDao
+        .getBillInstanceById(billInstanceId);
+    if (!mounted || bill == null) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => QuickInputSheet(
+        billInstanceId: bill.id,
+        initialAmount: bill.estimatedAmount,
+        initialCategoryId: bill.categoryId,
+        initialNote: bill.title,
+      ),
+    );
+  }
+
+  void _openQuickInput(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const QuickInputSheet(),
+    );
+  }
+
+  Future<void> _syncAchievementsAndCelebrate(
+    String householdId,
+    List<AchievementEvaluation> evaluations,
+  ) async {
+    final db = ref.read(appDatabaseProvider);
+    final unlocked = await db.achievementDao.syncEvaluatedAchievements(
+      householdId: householdId,
+      evaluations: evaluations,
+    );
+    if (unlocked.isEmpty) return;
+
+    final prefs = await db.achievementDao.getNotificationPreferences();
+    if (!prefs.celebrationEnabled) return;
+
+    final notif = ref.read(notificationServiceProvider);
+    for (final item in unlocked) {
+      await notif.showCelebrationNotification(item);
+    }
+
+    if (!mounted) return;
+    final first = unlocked.first;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Hebat! Target "${first.title}" tercapai!'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+    ref.watch(billInstancesProvider);
+
+    ref.listen<List<AchievementEvaluation>>(
+      achievementEvaluationsProvider,
+      (_, next) {
+        if (householdId != null) {
+          unawaited(_syncAchievementsAndCelebrate(householdId, next));
+        }
+      },
+    );
+
+    return Scaffold(
+      body: widget.navigationShell,
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _openQuickInput(context),
+        tooltip: 'Catat Cepat',
+        child: const Icon(Icons.add_rounded, size: 28),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: widget.navigationShell.currentIndex,
+        onDestinationSelected: (index) {
+          widget.navigationShell.goBranch(
+            index,
+            initialLocation: index == widget.navigationShell.currentIndex,
+          );
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+            label: 'Anggaran',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Tagihan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights_rounded),
+            label: 'Laporan',
+          ),
+        ],
+      ),
+    );
+  }
+}

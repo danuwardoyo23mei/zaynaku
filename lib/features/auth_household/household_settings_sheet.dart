@@ -1,0 +1,372 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/providers/app_providers.dart';
+import '../../core/theme/app_colors.dart';
+
+class HouseholdSettingsSheet extends ConsumerStatefulWidget {
+  const HouseholdSettingsSheet({super.key});
+
+  @override
+  ConsumerState<HouseholdSettingsSheet> createState() =>
+      _HouseholdSettingsSheetState();
+}
+
+class _HouseholdSettingsSheetState
+    extends ConsumerState<HouseholdSettingsSheet> {
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _displayNameCtrl = TextEditingController(text: 'Pasangan');
+  final _inviteCodeCtrl = TextEditingController();
+  bool _isSignUp = false;
+  bool _busy = false;
+  String? _statusMsg;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _nameCtrl.dispose();
+    _displayNameCtrl.dispose();
+    _inviteCodeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _statusMsg = e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final household = ref.watch(activeHouseholdProvider).valueOrNull;
+    final members = ref.watch(householdMembersProvider).valueOrNull ?? const [];
+    final collab = ref.watch(householdCollabServiceProvider);
+    final user = collab.currentUser;
+
+    if (_nameCtrl.text.isEmpty && household != null) {
+      _nameCtrl.text = household.name;
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Ruang Keluarga & Kolaborasi', style: textTheme.titleLarge),
+              const SizedBox(height: 12),
+              if (household != null) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(household.name, style: textTheme.titleMedium),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primarySage
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'Kode: ${household.inviteCode}',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.primarySage,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Mulai periode tiap tanggal ${household.monthStartDay} • ${members.length} anggota terdaftar',
+                          style: textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: household.inviteCode),
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Kode undangan disalin!'),
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.copy_rounded, size: 16),
+                              label: const Text('Salin Kode'),
+                            ),
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: () =>
+                                  _showEditHouseholdDialog(context, household.id, household.name, household.monthStartDay),
+                              child: const Text('Ubah Nama / Tgl Gajian'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (!collab.isCloudConfigured)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.warningAmber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Aplikasi sedang berjalan dalam Mode Offline Lokal penuh. Untuk mengaktifkan kolaborasi real-time antar HP pasangan, tambahkan SUPABASE_URL & SUPABASE_ANON_KEY saat build.',
+                    style: textTheme.bodySmall,
+                  ),
+                )
+              else if (user == null) ...[
+                Text(
+                  'Hubungkan Akun untuk Sinkronisasi Real-Time Pasangan',
+                  style: textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Password',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _runAction(() async {
+                                  await collab.signInWithEmail(
+                                    email: _emailCtrl.text,
+                                    password: _passCtrl.text,
+                                    isSignUp: _isSignUp,
+                                  );
+                                }),
+                        child: Text(_isSignUp ? 'Daftar Akun' : 'Masuk Cloud'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _isSignUp = !_isSignUp),
+                      child: Text(_isSignUp ? 'Sudah punya akun' : 'Daftar baru'),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                Text(
+                  'Masuk sebagai: ${user.email ?? user.id}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.safeGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _displayNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Panggilan Anda di Keluarga',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (household != null)
+                  FilledButton.tonal(
+                    onPressed: _busy
+                        ? null
+                        : () => _runAction(() async {
+                              await collab.upgradeGuestHouseholdToCloud(
+                                currentLocalHouseholdId: household.id,
+                                householdName: _nameCtrl.text.isEmpty
+                                    ? household.name
+                                    : _nameCtrl.text,
+                                displayName: _displayNameCtrl.text,
+                                monthStartDay: household.monthStartDay,
+                              );
+                              ref.invalidate(activeHouseholdIdProvider);
+                              if (mounted) {
+                                setState(
+                                  () => _statusMsg =
+                                      'Data lokal berhasil diunggah & siap kolaborasi!',
+                                );
+                              }
+                            }),
+                    child: const Text('Sinkronkan Ruang Keluarga Ini ke Cloud'),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _inviteCodeCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: const InputDecoration(
+                          labelText: 'Kode Undangan Pasangan (6 digit)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _runAction(() async {
+                                await collab.joinByInviteCode(
+                                  inviteCode: _inviteCodeCtrl.text,
+                                  displayName: _displayNameCtrl.text,
+                                );
+                                ref.invalidate(activeHouseholdIdProvider);
+                                if (mounted) Navigator.of(context).pop();
+                              }),
+                      child: const Text('Gabung'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _runAction(() async {
+                            await collab.signOut();
+                          }),
+                  child: const Text('Keluar Akun Cloud'),
+                ),
+              ],
+              if (_statusMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _statusMsg!,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.primarySage,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEditHouseholdDialog(
+    BuildContext context,
+    String householdId,
+    String currentName,
+    int currentStartDay,
+  ) async {
+    final nameCtrl = TextEditingController(text: currentName);
+    var startDay = currentStartDay;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Pengaturan Keluarga'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Keluarga',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: startDay,
+                decoration: const InputDecoration(
+                  labelText: 'Tanggal Mulai Siklus Bulanan (Gajian)',
+                  border: OutlineInputBorder(),
+                ),
+                items: List.generate(
+                  28,
+                  (i) => DropdownMenuItem(
+                    value: i + 1,
+                    child: Text('Setiap tanggal ${i + 1}'),
+                  ),
+                ),
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => startDay = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty) return;
+                await ref.read(appDatabaseProvider).householdDao.updateHouseholdSettings(
+                      householdId: householdId,
+                      name: nameCtrl.text,
+                      monthStartDay: startDay,
+                    );
+                await ref.read(syncServiceProvider).flushOutbox();
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

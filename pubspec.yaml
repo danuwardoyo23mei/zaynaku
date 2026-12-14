@@ -1,0 +1,50 @@
+name: zaynaku
+description: Aplikasi perencanaan keuangan rumah tangga offline-first, kolaboratif real-time, dengan notifikasi tagihan interaktif.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management & routing
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+
+  # Offline-first local SQLite database
+  drift: ^2.22.1
+  drift_flutter: ^0.2.4
+  sqlite3_flutter_libs: ^0.5.28
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # Cloud sync & real-time collaboration (Free Tier)
+  supabase_flutter: ^2.8.3
+  connectivity_plus: ^6.1.1
+
+  # Actionable notifications & background tasks
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+  workmanager: ^0.5.2
+
+  # Formatting, IDs, & PDF export
+  intl: ^0.20.3
+  uuid: ^4.5.1
+  pdf: ^3.11.1
+  share_plus: ^10.1.3
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  drift_dev: ^2.22.1
+  build_runner: ^2.4.14
+
+flutter:
+  uses-material-design: true
