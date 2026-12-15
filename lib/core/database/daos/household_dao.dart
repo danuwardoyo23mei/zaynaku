@@ -158,6 +158,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
     required String newInviteCode,
     required String cloudUserId,
     required String displayName,
+    String? serverMemberId,
   }) async {
     final now = DateTime.now().toUtc();
     await transaction(() async {
@@ -176,16 +177,47 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
         ),
       );
 
-      await (update(householdMembers)
-            ..where((m) => m.householdId.equals(oldHouseholdId)))
-          .write(
-        HouseholdMembersCompanion(
-          householdId: Value(newHouseholdId),
-          userId: Value(cloudUserId),
-          displayName: Value(displayName.trim()),
-          updatedAt: Value(now),
-        ),
-      );
+      final resolvedMemberId =
+          (serverMemberId != null && serverMemberId.isNotEmpty)
+              ? serverMemberId
+              : null;
+      if (resolvedMemberId != null) {
+        final existingOld = await (select(householdMembers)
+              ..where((m) => m.householdId.equals(oldHouseholdId))
+              ..limit(1))
+            .getSingleOrNull();
+        final joinedAt = existingOld?.joinedAt ?? now;
+        await (delete(householdMembers)
+              ..where(
+                (m) =>
+                    m.householdId.equals(oldHouseholdId) |
+                    (m.householdId.equals(newHouseholdId) &
+                        m.userId.equals(cloudUserId)),
+              ))
+            .go();
+        await into(householdMembers).insertOnConflictUpdate(
+          HouseholdMembersCompanion.insert(
+            id: resolvedMemberId,
+            householdId: newHouseholdId,
+            userId: cloudUserId,
+            displayName: displayName.trim(),
+            role: const Value('OWNER'),
+            joinedAt: Value(joinedAt),
+            updatedAt: Value(now),
+          ),
+        );
+      } else {
+        await (update(householdMembers)
+              ..where((m) => m.householdId.equals(oldHouseholdId)))
+            .write(
+          HouseholdMembersCompanion(
+            householdId: Value(newHouseholdId),
+            userId: Value(cloudUserId),
+            displayName: Value(displayName.trim()),
+            updatedAt: Value(now),
+          ),
+        );
+      }
 
       await (update(fundingAccounts)
             ..where((t) => t.householdId.equals(oldHouseholdId)))
@@ -216,13 +248,14 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           .write(AchievementsCompanion(householdId: Value(newHouseholdId)));
 
       await (delete(households)..where((h) => h.id.equals(oldHouseholdId))).go();
-      // Drop any stale pre-migration `households` outbox updates for the guest UUID
-      // so they never trigger an RLS 42501 error on Supabase.
+      // Drop stale pre-migration `households` and `household_members` outbox rows
+      // because the server RPC already created both atomically with the cloud UUIDs.
       await (delete(syncOutbox)
             ..where(
               (s) =>
-                  s.entityType.equals('households') &
-                  s.entityId.equals(oldHouseholdId),
+                  (s.entityType.equals('households') &
+                      s.entityId.equals(oldHouseholdId)) |
+                  s.entityType.equals('household_members'),
             ))
           .go();
       await setMeta(metaActiveHouseholdId, newHouseholdId);

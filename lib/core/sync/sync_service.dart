@@ -90,16 +90,7 @@ class SyncService {
         .select()
         .eq('household_id', householdId);
     for (final m in members) {
-      await db.into(db.householdMembers).insertOnConflictUpdate(
-            HouseholdMembersCompanion.insert(
-              id: m['id'] as String,
-              householdId: m['household_id'] as String,
-              userId: m['user_id'] as String,
-              displayName: m['display_name'] as String,
-              role: Value((m['role'] as String?) ?? 'PARTNER'),
-              updatedAt: Value(DateTime.parse(m['updated_at'] as String).toUtc()),
-            ),
-          );
+      await _upsertLocalMemberDeduplicated(m, forceOverwrite: true);
     }
 
     final accounts = await client
@@ -218,6 +209,51 @@ class SyncService {
       }
     }
 
+    if (table == 'household_members') {
+      final currentUserId = client.auth.currentUser?.id;
+      final payloadUserId = payload['user_id'] as String?;
+      final targetHouseholdId =
+          activeHouseholdId ?? (payload['household_id'] as String?);
+      // Discard pre-cloud guest member rows that lack a valid auth UUID.
+      if (payloadUserId == null ||
+          payloadUserId == 'local-user-default' ||
+          targetHouseholdId == null) {
+        return;
+      }
+
+      // Update by natural key (household_id, user_id) first so mismatched local
+      // member UUIDs never trigger 23505 on household_members_household_id_user_id_key.
+      final updatedRows = await client
+          .from('household_members')
+          .update({
+            'display_name': payload['display_name'],
+            'updated_at': payload['updated_at'],
+          })
+          .eq('household_id', targetHouseholdId)
+          .eq('user_id', payloadUserId)
+          .select();
+
+      if (updatedRows.isNotEmpty) {
+        await _upsertLocalMemberDeduplicated(
+          updatedRows.first,
+          forceOverwrite: true,
+        );
+        return;
+      }
+
+      // Never attempt to INSERT a member row for another/guest user_id; RLS blocks it.
+      if (currentUserId != null && payloadUserId != currentUserId) {
+        return;
+      }
+
+      final upsertPayload = Map<String, dynamic>.from(payload)
+        ..['household_id'] = targetHouseholdId;
+      await client
+          .from('household_members')
+          .upsert(upsertPayload, onConflict: 'household_id,user_id');
+      return;
+    }
+
     // Idempotent upsert (even soft deletes set `deleted_at` via upsert).
     await client.from(table).upsert(payload);
   }
@@ -267,32 +303,61 @@ class SyncService {
   }
 
   Future<void> _mergeRemoteMember(Map<String, dynamic> r) async {
+    await _upsertLocalMemberDeduplicated(r);
+  }
+
+  Future<void> _upsertLocalMemberDeduplicated(
+    Map<String, dynamic> r, {
+    bool forceOverwrite = false,
+  }) async {
     final id = r['id'] as String?;
-    if (id == null) return;
+    final householdId = r['household_id'] as String?;
+    final userId = r['user_id'] as String?;
+    if (id == null || householdId == null || userId == null) return;
     final remoteUpdated = DateTime.parse(r['updated_at'] as String).toUtc();
 
-    final existing = await (db.select(db.householdMembers)
+    final existingById = await (db.select(db.householdMembers)
           ..where((t) => t.id.equals(id)))
         .getSingleOrNull();
+    final existingByKey = existingById ??
+        await (db.select(db.householdMembers)
+              ..where(
+                (t) =>
+                    t.householdId.equals(householdId) &
+                    t.userId.equals(userId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
 
-    if (existing != null &&
+    if (!forceOverwrite &&
+        existingByKey != null &&
         !SyncConflictResolver.shouldApplyRemoteLww(
-          localUpdatedAt: existing.updatedAt,
+          localUpdatedAt: existingByKey.updatedAt,
           remoteUpdatedAt: remoteUpdated,
         )) {
       return;
     }
 
-    await db.into(db.householdMembers).insertOnConflictUpdate(
-          HouseholdMembersCompanion.insert(
-            id: id,
-            householdId: r['household_id'] as String,
-            userId: r['user_id'] as String,
-            displayName: r['display_name'] as String,
-            role: Value((r['role'] as String?) ?? 'PARTNER'),
-            updatedAt: Value(remoteUpdated),
-          ),
-        );
+    await db.transaction(() async {
+      await (db.delete(db.householdMembers)
+            ..where(
+              (t) =>
+                  t.householdId.equals(householdId) &
+                  t.userId.equals(userId) &
+                  t.id.isNotValue(id),
+            ))
+          .go();
+      await db.into(db.householdMembers).insertOnConflictUpdate(
+            HouseholdMembersCompanion.insert(
+              id: id,
+              householdId: householdId,
+              userId: userId,
+              displayName: r['display_name'] as String,
+              role: Value((r['role'] as String?) ?? 'PARTNER'),
+              updatedAt: Value(remoteUpdated),
+            ),
+          );
+    });
   }
 
   Future<void> _mergeRemoteFundingAccount(Map<String, dynamic> r) async {

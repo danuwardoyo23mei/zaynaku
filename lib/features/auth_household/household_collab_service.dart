@@ -70,12 +70,21 @@ class HouseholdCollabService {
         .single();
     final inviteCode = row['invite_code'] as String;
 
+    final memberRow = await client
+        .from('household_members')
+        .select('id')
+        .eq('household_id', newHouseholdId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    final serverMemberId = memberRow?['id'] as String?;
+
     await db.householdDao.migrateLocalGuestToCloudHousehold(
       oldHouseholdId: currentLocalHouseholdId,
       newHouseholdId: newHouseholdId,
       newInviteCode: inviteCode,
       cloudUserId: user.id,
       displayName: displayName,
+      serverMemberId: serverMemberId,
     );
 
     await syncService.start(newHouseholdId);

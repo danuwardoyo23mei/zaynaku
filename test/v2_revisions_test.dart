@@ -443,28 +443,69 @@ void main() {
     );
   });
 
-  test('updateMemberDisplayName persists nickname in householdMembers, LocalMeta, and outbox', () async {
+  test('updateMemberDisplayName & migrateLocalGuestToCloudHousehold align serverMemberId and purge stale member outbox', () async {
     final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
-    final userId =
+    final guestUserId =
         await db.householdDao.getMeta(HouseholdDao.metaLocalUserId) ?? '';
 
     await db.householdDao.updateMemberDisplayName(
       householdId: hhId,
-      userId: userId,
+      userId: guestUserId,
       displayName: 'Ayah Danu',
     );
 
-    final members = await db.householdDao.watchHouseholdMembers(hhId).first;
-    expect(members.single.displayName, 'Ayah Danu');
+    final guestMembers = await db.householdDao.watchHouseholdMembers(hhId).first;
+    expect(guestMembers.single.displayName, 'Ayah Danu');
     expect(
       await db.householdDao.getMeta(HouseholdDao.metaMemberDisplayName),
       'Ayah Danu',
     );
-
-    final outbox = await db.financeDao.getPendingOutboxBatch(limit: 20);
+    final guestOutbox = await db.financeDao.getPendingOutboxBatch(limit: 20);
+    final oldMemberId = guestMembers.single.id;
     expect(
-      outbox.any((o) => o.entityType == 'household_members'),
+      guestOutbox.any(
+        (o) => o.entityType == 'household_members' && o.entityId == oldMemberId,
+      ),
       isTrue,
     );
+
+    // Upgrade to cloud with server-generated household_members.id; stale guest
+    // member outbox items must be purged so they cannot collide on (household_id, user_id).
+    const cloudHhId = '33333333-4444-5555-6666-777777777777';
+    const cloudUserId = '88888888-9999-aaaa-bbbb-cccccccccccc';
+    const serverMemberId = 'dddddddd-eeee-ffff-0000-111111111111';
+
+    await db.householdDao.migrateLocalGuestToCloudHousehold(
+      oldHouseholdId: hhId,
+      newHouseholdId: cloudHhId,
+      newInviteCode: 'ZYN999',
+      cloudUserId: cloudUserId,
+      displayName: 'Ayah Danu',
+      serverMemberId: serverMemberId,
+    );
+
+    final outboxAfterMigrate =
+        await db.financeDao.getPendingOutboxBatch(limit: 50);
+    expect(
+      outboxAfterMigrate.where((o) => o.entityType == 'household_members'),
+      isEmpty,
+    );
+
+    final cloudMembers =
+        await db.householdDao.watchHouseholdMembers(cloudHhId).first;
+    expect(cloudMembers.single.id, serverMemberId);
+    expect(cloudMembers.single.userId, cloudUserId);
+
+    // Post-migration nickname update enqueues using serverMemberId
+    await db.householdDao.updateMemberDisplayName(
+      householdId: cloudHhId,
+      userId: cloudUserId,
+      displayName: 'Abi Danu',
+    );
+    final cloudOutbox = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    final memberMutation = cloudOutbox
+        .where((o) => o.entityType == 'household_members')
+        .single;
+    expect(memberMutation.entityId, serverMemberId);
   });
 }
