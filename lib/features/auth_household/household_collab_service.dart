@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_env.dart';
 import '../../core/database/app_database.dart';
+import '../../core/database/daos/household_dao.dart';
 import '../../core/sync/sync_service.dart';
 
 class HouseholdCollabService {
@@ -35,9 +36,19 @@ class HouseholdCollabService {
         password: password,
       );
     }
+
+    if (client.auth.currentUser != null) {
+      final activeHhId = await db.householdDao.getMeta(
+        HouseholdDao.metaActiveHouseholdId,
+      );
+      if (activeHhId != null && activeHhId.isNotEmpty) {
+        await syncService.start(activeHhId);
+      }
+    }
   }
 
   Future<void> signOut() async {
+    await syncService.stopRealtime();
     await _supabase?.auth.signOut();
   }
 

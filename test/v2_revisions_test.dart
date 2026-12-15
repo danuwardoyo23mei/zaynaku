@@ -508,4 +508,69 @@ void main() {
         .single;
     expect(memberMutation.entityId, serverMemberId);
   });
+
+  test('coupled mutations enqueue bill_instances, bill_templates, and mirrored income_entries', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+
+    final createdBill = await db.billDao.createBillWithInstance(
+      householdId: hhId,
+      title: 'Cicilan Kulkas',
+      estimatedAmount: 500000,
+      billKind: 'INSTALLMENT',
+      totalPayoffAmount: 2000000,
+      initialPaidAmount: 0,
+      scheduleType: 'MONTHLY',
+      categoryId: cats.first.id,
+      dueDay: 15,
+    );
+
+    // Clear initial creation outbox items
+    final initialBatch = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    for (final item in initialBatch) {
+      await db.financeDao.markOutboxItemSynced(item.localSeq);
+    }
+
+    // Paying installment must enqueue transaction, bill_instances (PAID), and bill_templates (paidTotalAmount)
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 500000,
+      categoryId: cats.first.id,
+      accountId: accounts.first.id,
+      billInstanceId: createdBill.instance.id,
+      note: 'Bayar cicilan',
+    );
+
+    final billPayOutbox = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    expect(
+      billPayOutbox.any(
+        (o) => o.entityType == 'bill_instances' && o.entityId == createdBill.instance.id,
+      ),
+      isTrue,
+    );
+    expect(
+      billPayOutbox.any(
+        (o) => o.entityType == 'bill_templates' && o.entityId == createdBill.templateId,
+      ),
+      isTrue,
+    );
+
+    // Clear and verify Quick-Input INCOME enqueues both transactions and mirrored income_entries
+    for (final item in billPayOutbox) {
+      await db.financeDao.markOutboxItemSynced(item.localSeq);
+    }
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 350000,
+      accountId: accounts.first.id,
+      note: 'Bonus Jualan',
+    );
+
+    final incomeOutbox = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    expect(incomeOutbox.any((o) => o.entityType == 'transactions'), isTrue);
+    expect(incomeOutbox.any((o) => o.entityType == 'income_entries'), isTrue);
+  });
 }

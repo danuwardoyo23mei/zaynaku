@@ -94,13 +94,13 @@ class HomeScreen extends ConsumerWidget {
             pendingCount: pendingCount,
             onTap: () async {
               final sync = ref.read(syncServiceProvider);
-              await sync.flushOutbox();
+              await sync.syncNow();
               if (!context.mounted) return;
               final err = sync.lastErrorMessage;
               final msg = err != null
                   ? 'Sinkronisasi tertunda: $err'
                   : (sync.isOnline
-                      ? 'Sinkronisasi cloud diperiksa.'
+                      ? 'Sinkronisasi dua arah dengan cloud selesai.'
                       : 'Perangkat sedang offline.');
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text(msg)),

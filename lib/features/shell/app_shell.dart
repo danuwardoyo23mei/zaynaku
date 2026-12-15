@@ -18,7 +18,8 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   StreamSubscription<String>? _billTapSub;
   StreamSubscription<void>? _quickInputTapSub;
   bool _handledLaunch = false;
@@ -28,6 +29,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final notif = ref.read(notificationServiceProvider);
     _billTapSub = notif.billTapStream.listen((billInstanceId) {
       unawaited(_openPreFilledBillQuickInput(billInstanceId));
@@ -53,7 +55,15 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(syncServiceProvider).syncNow());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _billTapSub?.cancel();
     _quickInputTapSub?.cancel();
     super.dispose();

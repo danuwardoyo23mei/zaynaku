@@ -849,6 +849,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         );
       }
 
+      final nextSortOrder = existing?.sortOrder ?? 99;
       await _enqueueOutbox(
         entityType: 'budget_categories',
         entityId: targetId,
@@ -861,6 +862,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'monthly_limit': monthlyLimit,
           'category_kind': categoryKind,
           'icon_key': iconKey,
+          'sort_order': nextSortOrder,
           'is_active': true,
           'updated_at': now.toIso8601String(),
         },
@@ -1025,6 +1027,26 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         );
 
         if (bill != null) {
+          await _enqueueOutbox(
+            entityType: 'bill_instances',
+            entityId: bill.id,
+            operation: 'UPSERT',
+            payload: {
+              'id': bill.id,
+              'household_id': bill.householdId,
+              'template_id': bill.templateId,
+              'category_id': bill.categoryId,
+              'title': bill.title,
+              'estimated_amount': bill.estimatedAmount,
+              'period_key': bill.periodKey,
+              'due_at': bill.dueAt.toIso8601String(),
+              'status': 'PAID',
+              'snoozed_until': null,
+              'paid_transaction_id': id,
+              'updated_at': now.toIso8601String(),
+            },
+          );
+
           final tpl = await (select(billTemplates)
                 ..where((t) => t.id.equals(bill.templateId)))
               .getSingleOrNull();
@@ -1041,6 +1063,29 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
                 updatedAt: Value(now),
               ),
             );
+            await _enqueueOutbox(
+              entityType: 'bill_templates',
+              entityId: tpl.id,
+              operation: 'UPSERT',
+              payload: {
+                'id': tpl.id,
+                'household_id': tpl.householdId,
+                'category_id': tpl.categoryId,
+                'title': tpl.title,
+                'estimated_amount': tpl.estimatedAmount,
+                'bill_kind': tpl.billKind,
+                'total_payoff_amount': tpl.totalPayoffAmount,
+                'paid_total_amount': nextPaid,
+                'schedule_type': tpl.scheduleType,
+                'due_day': tpl.dueDay,
+                'due_weekday': tpl.dueWeekday,
+                'due_date': tpl.dueDate?.toIso8601String(),
+                'reminder_hour': tpl.reminderHour,
+                'reminder_minute': tpl.reminderMinute,
+                'is_active': !reachedPayoff,
+                'updated_at': now.toIso8601String(),
+              },
+            );
           }
         }
       }
@@ -1049,12 +1094,13 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
       if (txType == 'INCOME') {
         final periodMonth = PeriodHelper.currentPeriodMonth(now: txTime.toLocal());
         final incomeId = _uuid.v4();
+        final incomeTitle = note.trim().isEmpty ? 'Pemasukan Tambahan' : note.trim();
         await into(incomeEntries).insert(
           IncomeEntriesCompanion.insert(
             id: incomeId,
             householdId: householdId,
             accountId: Value(accountId),
-            title: note.trim().isEmpty ? 'Pemasukan Tambahan' : note.trim(),
+            title: incomeTitle,
             incomeType: 'VARIABLE',
             periodMonth: periodMonth,
             status: const Value('RECEIVED'),
@@ -1064,6 +1110,24 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             createdAt: Value(now),
             updatedAt: Value(now),
           ),
+        );
+        await _enqueueOutbox(
+          entityType: 'income_entries',
+          entityId: incomeId,
+          operation: 'UPSERT',
+          payload: {
+            'id': incomeId,
+            'household_id': householdId,
+            'source_id': null,
+            'account_id': accountId,
+            'title': incomeTitle,
+            'income_type': 'VARIABLE',
+            'period_month': periodMonth,
+            'status': 'RECEIVED',
+            'amount': amount,
+            'received_at': txTime.toIso8601String(),
+            'updated_at': now.toIso8601String(),
+          },
         );
       }
 
@@ -1118,6 +1182,8 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         case 'TRANSFER':
           await _adjustAccountBalance(existing.accountId, existing.amount, now);
           await _adjustAccountBalance(existing.toAccountId, -existing.amount, now);
+        case 'SAVING_IN':
+          await _adjustAccountBalance(existing.accountId, existing.amount, now);
         case 'INVEST_IN':
           await _adjustAccountBalance(existing.accountId, existing.amount, now);
       }
