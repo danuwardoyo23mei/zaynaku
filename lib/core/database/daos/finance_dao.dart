@@ -618,11 +618,81 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
     });
   }
 
+  Future<void> updateIncomeEntry({
+    required String entryId,
+    required String title,
+    required String incomeType, // FIXED | VARIABLE
+    required int amount,
+    required bool isReceived,
+    String? accountId,
+  }) async {
+    final existing = await (select(incomeEntries)
+          ..where((t) => t.id.equals(entryId)))
+        .getSingleOrNull();
+    if (existing == null || existing.deletedAt != null) return;
+
+    final now = DateTime.now().toUtc();
+    final nextStatus = isReceived ? 'RECEIVED' : 'ESTIMATED';
+    final nextReceivedAt = isReceived ? (existing.receivedAt ?? now) : null;
+    final cleanTitle = title.trim();
+
+    await transaction(() async {
+      final wasReceived = existing.status == 'RECEIVED';
+      final oldAcc = existing.accountId;
+      final newAcc = (accountId != null && accountId.isNotEmpty) ? accountId : null;
+
+      if (wasReceived && isReceived && oldAcc == newAcc) {
+        if (newAcc != null) {
+          await _adjustAccountBalance(newAcc, amount - existing.amount, now);
+        }
+      } else {
+        if (wasReceived && oldAcc != null && oldAcc.isNotEmpty) {
+          await _adjustAccountBalance(oldAcc, -existing.amount, now);
+        }
+        if (isReceived && newAcc != null) {
+          await _adjustAccountBalance(newAcc, amount, now);
+        }
+      }
+
+      await (update(incomeEntries)..where((t) => t.id.equals(entryId))).write(
+        IncomeEntriesCompanion(
+          title: Value(cleanTitle),
+          incomeType: Value(incomeType),
+          status: Value(nextStatus),
+          amount: Value(amount),
+          accountId: Value(newAcc),
+          receivedAt: Value(nextReceivedAt),
+          updatedAt: Value(now),
+        ),
+      );
+
+      await _enqueueOutbox(
+        entityType: 'income_entries',
+        entityId: entryId,
+        operation: 'UPSERT',
+        payload: {
+          'id': existing.id,
+          'household_id': existing.householdId,
+          'source_id': existing.sourceId,
+          'account_id': newAcc,
+          'title': cleanTitle,
+          'income_type': incomeType,
+          'period_month': existing.periodMonth,
+          'status': nextStatus,
+          'amount': amount,
+          'received_at': nextReceivedAt?.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+      await _touchActivityDate(now);
+    });
+  }
+
   Future<void> deleteIncomeEntry(String entryId) async {
     final existing = await (select(incomeEntries)
           ..where((t) => t.id.equals(entryId)))
         .getSingleOrNull();
-    if (existing == null) return;
+    if (existing == null || existing.deletedAt != null) return;
 
     final now = DateTime.now().toUtc();
     await transaction(() async {
@@ -633,7 +703,9 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         ),
       );
 
-      if (existing.status == 'RECEIVED' && existing.accountId != null) {
+      if (existing.status == 'RECEIVED' &&
+          existing.accountId != null &&
+          existing.accountId!.isNotEmpty) {
         await _adjustAccountBalance(existing.accountId, -existing.amount, now);
       }
 

@@ -363,4 +363,102 @@ void main() {
     expect(report.remainingBudgetCommitment, 4600000);
     expect(report.freeCash, 1000000);
   });
+
+  test('updateIncomeEntry and deleteIncomeEntry adjust funding account balances accurately', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+
+    final entryId = await db.financeDao.addIncomeEntry(
+      householdId: hhId,
+      title: 'Gaji Awal',
+      incomeType: 'FIXED',
+      periodMonth: period,
+      amount: 5000000,
+      isReceived: true,
+      accountId: bank.id,
+    );
+
+    var updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(updatedAccounts.firstWhere((a) => a.id == bank.id).balance, 5000000);
+
+    // Edit amount on same received account: 5jt -> 6.5jt
+    await db.financeDao.updateIncomeEntry(
+      entryId: entryId,
+      title: 'Gaji Revisi',
+      incomeType: 'FIXED',
+      amount: 6500000,
+      isReceived: true,
+      accountId: bank.id,
+    );
+    updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(updatedAccounts.firstWhere((a) => a.id == bank.id).balance, 6500000);
+
+    // Move income from Bank to Tunai and change type
+    await db.financeDao.updateIncomeEntry(
+      entryId: entryId,
+      title: 'Gaji Tunai',
+      incomeType: 'VARIABLE',
+      amount: 2000000,
+      isReceived: true,
+      accountId: cash.id,
+    );
+    updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(updatedAccounts.firstWhere((a) => a.id == bank.id).balance, 0);
+    expect(updatedAccounts.firstWhere((a) => a.id == cash.id).balance, 2000000);
+
+    // Delete income (including duplicate delete guard)
+    await db.financeDao.deleteIncomeEntry(entryId);
+    await db.financeDao.deleteIncomeEntry(entryId);
+
+    updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(updatedAccounts.firstWhere((a) => a.id == cash.id).balance, 0);
+    final entries = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    expect(entries, isEmpty);
+  });
+
+  testWidgets('SearchableDropdownField opens cleanly inside AlertDialog without intrinsic error', (tester) async {
+    String? selected = 'a';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Dialog Test'),
+                    content: SearchableDropdownField<String>(
+                      label: 'Sumber Dana',
+                      selectedValue: selected,
+                      options: const [
+                        SearchableDropdownOption(value: 'a', label: 'Bank BCA'),
+                        SearchableDropdownOption(value: 'b', label: 'Dompet Tunai'),
+                      ],
+                      onChanged: (v) => selected = v,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dompet Tunai'), findsOneWidget);
+    await tester.tap(find.text('Dompet Tunai'));
+    await tester.pumpAndSettle();
+    expect(selected, 'b');
+  });
 }

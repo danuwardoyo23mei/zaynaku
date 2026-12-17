@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,16 +25,41 @@ Future<void> main() async {
 
   final container = ProviderContainer();
   final db = container.read(appDatabaseProvider);
-  unawaited(StorageMaintenanceService.runStartupCleanup(db));
-  final launch = await container.read(notificationServiceProvider).initialize(db);
-  if (launch.launchBillId != null) {
-    container.read(launchBillInstanceIdProvider.notifier).state =
-        launch.launchBillId;
-  } else if (launch.openQuickInput) {
-    container.read(launchQuickInputProvider.notifier).state = true;
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Uncaught async error: $error\n$stack');
+    return true;
+  };
+
+  try {
+    final launch = await container.read(notificationServiceProvider).initialize(db);
+    if (launch.launchBillId != null) {
+      container.read(launchBillInstanceIdProvider.notifier).state =
+          launch.launchBillId;
+    } else if (launch.openQuickInput) {
+      container.read(launchQuickInputProvider.notifier).state = true;
+    }
+  } catch (e) {
+    debugPrint('NotificationService init error: $e');
   }
 
-  await BackgroundScheduler.initializeAndRegister();
+  try {
+    await BackgroundScheduler.initializeAndRegister();
+  } catch (e) {
+    debugPrint('BackgroundScheduler init error: $e');
+  }
+
+  unawaited(
+    Future<void>.delayed(
+      const Duration(seconds: 4),
+      () => StorageMaintenanceService.runStartupCleanup(db),
+    ),
+  );
 
   runApp(
     UncontrolledProviderScope(

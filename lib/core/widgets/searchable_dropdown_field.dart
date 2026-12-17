@@ -99,6 +99,7 @@ class _SearchableDropdownFieldState<T>
   }
 
   void _handleFocusChange() {
+    if (!mounted) return;
     if (_focusNode.hasFocus) {
       if (!_isOpen) {
         setState(() {
@@ -242,45 +243,58 @@ class _SearchableDropdownFieldState<T>
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       )
-                    : ListView.separated(
-                        shrinkWrap: true,
+                    : SingleChildScrollView(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (ctx, idx) {
-                          final opt = filtered[idx];
-                          final isSelected = opt.value == widget.selectedValue;
-                          return ListTile(
-                            dense: true,
-                            visualDensity: VisualDensity.compact,
-                            selected: isSelected,
-                            selectedTileColor:
-                                AppColors.primarySage.withValues(alpha: 0.1),
-                            leading: opt.leading,
-                            title: Text(
-                              opt.label,
-                              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
-                            ),
-                            subtitle: opt.subtitle != null
-                                ? Text(
-                                    opt.subtitle!,
-                                    style: Theme.of(ctx).textTheme.bodySmall,
-                                  )
-                                : null,
-                            trailing: isSelected
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 18,
-                                    color: AppColors.primarySage,
-                                  )
-                                : null,
-                            onTap: () => _selectOption(opt),
-                          );
-                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var idx = 0; idx < filtered.length; idx++) ...[
+                              if (idx > 0) const Divider(height: 1),
+                              Builder(
+                                builder: (ctx) {
+                                  final opt = filtered[idx];
+                                  final isSelected =
+                                      opt.value == widget.selectedValue;
+                                  return ListTile(
+                                    dense: true,
+                                    visualDensity: VisualDensity.compact,
+                                    selected: isSelected,
+                                    selectedTileColor: AppColors.primarySage
+                                        .withValues(alpha: 0.1),
+                                    leading: opt.leading,
+                                    title: Text(
+                                      opt.label,
+                                      style: Theme.of(ctx)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: isSelected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                    ),
+                                    subtitle: opt.subtitle != null
+                                        ? Text(
+                                            opt.subtitle!,
+                                            style: Theme.of(ctx)
+                                                .textTheme
+                                                .bodySmall,
+                                          )
+                                        : null,
+                                    trailing: isSelected
+                                        ? const Icon(
+                                            Icons.check_rounded,
+                                            size: 18,
+                                            color: AppColors.primarySage,
+                                          )
+                                        : null,
+                                    onTap: () => _selectOption(opt),
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
               ),
             ),

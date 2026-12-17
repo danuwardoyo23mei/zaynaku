@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 import '../../features/achievements/domain/emotional_notification_policy.dart';
 import '../database/app_database.dart';
@@ -12,9 +13,14 @@ const String _inactivityTaskName = 'zaynakuInactivityCheck';
 @pragma('vm:entry-point')
 void zaynakuWorkmanagerDispatcher() {
   Workmanager().executeTask((taskName, inputData) async {
-    if (taskName == _inactivityTaskName ||
-        taskName == Workmanager.iOSBackgroundTask) {
-      await BackgroundScheduler.runInactivityCheckNow();
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      if (taskName == _inactivityTaskName ||
+          taskName == Workmanager.iOSBackgroundTask) {
+        await BackgroundScheduler.runInactivityCheckNow();
+      }
+    } catch (e) {
+      debugPrint('zaynakuWorkmanagerDispatcher error: $e');
     }
     return true;
   });

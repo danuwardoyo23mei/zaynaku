@@ -26,6 +26,7 @@ class SyncService {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   StreamSubscription<AuthState>? _authSub;
   RealtimeChannel? _realtimeChannel;
+  String? _subscribedHouseholdId;
   String? _activeHouseholdId;
   bool _isFlushing = false;
   bool _isPulling = false;
@@ -80,9 +81,24 @@ class SyncService {
     }
   }
 
+  Future<void> _disposeChannel(
+    SupabaseClient client,
+    RealtimeChannel channel,
+  ) async {
+    try {
+      await channel.unsubscribe();
+      await client.removeChannel(channel);
+    } catch (_) {}
+  }
+
   Future<void> stopRealtime() async {
-    await _realtimeChannel?.unsubscribe();
+    final old = _realtimeChannel;
     _realtimeChannel = null;
+    _subscribedHouseholdId = null;
+    if (old != null) {
+      await old.unsubscribe();
+      await _supabase?.removeChannel(old);
+    }
   }
 
   /// Performs a full two-way sync: pushes local outbox first, then pulls remote snapshot.
@@ -334,8 +350,16 @@ class SyncService {
   void _subscribeRealtime(String householdId) {
     final client = _supabase;
     if (client == null) return;
+    if (_subscribedHouseholdId == householdId && _realtimeChannel != null) {
+      return;
+    }
 
-    _realtimeChannel?.unsubscribe();
+    final old = _realtimeChannel;
+    _realtimeChannel = null;
+    _subscribedHouseholdId = householdId;
+    if (old != null) {
+      unawaited(_disposeChannel(client, old));
+    }
     final hhFilter = PostgresChangeFilter(
       type: PostgresChangeFilterType.eq,
       column: 'household_id',

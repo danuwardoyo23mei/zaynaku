@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -302,12 +303,16 @@ class NotificationService {
   Future<void> syncBillNotifications(List<BillInstance> instances) async {
     if (kIsWeb || !_initialized) return;
     for (final instance in instances) {
-      if (instance.status == 'PAID' || instance.deletedAt != null) {
-        await cancelBillNotification(instance.id);
-      } else if (instance.dueAt.toLocal().isAfter(
-            DateTime.now().subtract(const Duration(days: 1)),
-          )) {
-        await scheduleBillNotification(instance);
+      try {
+        if (instance.status == 'PAID' || instance.deletedAt != null) {
+          await cancelBillNotification(instance.id);
+        } else if (instance.dueAt.toLocal().isAfter(
+              DateTime.now().subtract(const Duration(days: 1)),
+            )) {
+          await scheduleBillNotification(instance);
+        }
+      } catch (e) {
+        debugPrint('syncBillNotifications error: $e');
       }
     }
   }
@@ -435,20 +440,47 @@ class NotificationService {
       ),
     );
 
-    await plugin.zonedSchedule(
-      id,
-      'Tagihan: ${instance.title}',
-      body,
-      tzTime,
-      details,
-      payload: jsonEncode({
-        'type': 'bill',
-        'billInstanceId': instance.id,
-      }),
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-    );
+    try {
+      await plugin.zonedSchedule(
+        id,
+        'Tagihan: ${instance.title}',
+        body,
+        tzTime,
+        details,
+        payload: jsonEncode({
+          'type': 'bill',
+          'billInstanceId': instance.id,
+        }),
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'exact_alarms_not_permitted') {
+        try {
+          await plugin.zonedSchedule(
+            id,
+            'Tagihan: ${instance.title}',
+            body,
+            tzTime,
+            details,
+            payload: jsonEncode({
+              'type': 'bill',
+              'billInstanceId': instance.id,
+            }),
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          );
+        } catch (fallbackErr) {
+          debugPrint('zonedSchedule inexact fallback failed: $fallbackErr');
+        }
+      } else {
+        debugPrint('zonedSchedule failed: $e');
+      }
+    } catch (e) {
+      debugPrint('zonedSchedule unexpected error: $e');
+    }
   }
 
   static void _ensureSafeLocalTimezone() {

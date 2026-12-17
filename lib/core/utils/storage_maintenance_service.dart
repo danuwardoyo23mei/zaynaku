@@ -15,7 +15,8 @@ abstract final class StorageMaintenanceService {
     await compactDatabase(db);
   }
 
-  /// Removes temporary files (e.g. image_picker / exported PDF copies) older than 24 hours.
+  /// Removes Zaynaku-owned temporary files (e.g. updates, image_picker, exported PDFs)
+  /// older than 24 hours without touching system/plugin cache folders.
   static Future<int> cleanupStaleTempFiles({
     Directory? tempDirectory,
     Duration maxAge = const Duration(hours: 24),
@@ -35,9 +36,17 @@ abstract final class StorageMaintenanceService {
             removed++;
             continue;
           }
+          if (entity is! File) continue;
+          final lower = name.toLowerCase();
+          final isOwnedTemp = lower.endsWith('.pdf') ||
+              lower.startsWith('laporan-zaynaku') ||
+              lower.startsWith('image_picker') ||
+              lower.startsWith('scaled_') ||
+              lower.startsWith('cap');
+          if (!isOwnedTemp) continue;
           final stat = await entity.stat();
           if (stat.modified.isBefore(cutoff)) {
-            await entity.delete(recursive: true);
+            await entity.delete();
             removed++;
           }
         } catch (_) {}
@@ -94,7 +103,6 @@ abstract final class StorageMaintenanceService {
 
   static Future<void> compactDatabase(AppDatabase db) async {
     try {
-      await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
       await db.customStatement('PRAGMA optimize;');
     } catch (_) {}
   }

@@ -188,10 +188,14 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
       _selectedCategoryId = selectableCategories.first.category.id;
     }
 
-    if (_selectedAccountId == null && accounts.isNotEmpty) {
+    if ((_selectedAccountId == null ||
+            !accounts.any((a) => a.id == _selectedAccountId)) &&
+        accounts.isNotEmpty) {
       _selectedAccountId = accounts.first.id;
     }
-    if (_selectedToAccountId == null && accounts.length > 1) {
+    if ((_selectedToAccountId == null ||
+            !accounts.any((a) => a.id == _selectedToAccountId)) &&
+        accounts.length > 1) {
       _selectedToAccountId = accounts[1].id;
     }
 

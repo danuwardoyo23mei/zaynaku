@@ -62,7 +62,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                 } else if (_sectionIndex == 1) {
                   showFundingAccountSheet(context, ref, householdId);
                 } else {
-                  _showAddIncomeSheet(context, householdId, periodMonth);
+                  _showIncomeEntrySheet(context, householdId, periodMonth);
                 }
               },
             ),
@@ -183,8 +183,11 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.tonalIcon(
-                  onPressed: () =>
-                      _showAddIncomeSheet(context, householdId, periodMonth),
+                  onPressed: () => _showIncomeEntrySheet(
+                    context,
+                    householdId,
+                    periodMonth,
+                  ),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Tambah Pemasukan'),
                 ),
@@ -198,13 +201,15 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                 accounts: accountsAsync.valueOrNull ?? const [],
                 onMarkReceived: (entry) =>
                     _showConfirmReceivedDialog(context, entry),
-                onDelete: (entry) async {
-                  await ref
-                      .read(appDatabaseProvider)
-                      .financeDao
-                      .deleteIncomeEntry(entry.id);
-                  unawaited(ref.read(syncServiceProvider).flushOutbox());
-                },
+                onEdit: householdId == null
+                    ? null
+                    : (entry) => _showIncomeEntrySheet(
+                          context,
+                          householdId,
+                          periodMonth,
+                          existing: entry,
+                        ),
+                onDelete: (entry) => _confirmDeleteIncomeEntry(context, entry),
               ),
             ),
           ],
@@ -213,18 +218,66 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     );
   }
 
-  Future<void> _showAddIncomeSheet(
+  Future<bool> _confirmDeleteIncomeEntry(
+    BuildContext context,
+    IncomeEntry entry,
+  ) async {
+    final isReceived = entry.status == 'RECEIVED';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pemasukan?'),
+        content: Text(
+          'Pemasukan "${entry.title}" (${MoneyFormatter.formatIdr(entry.amount)}) akan dihapus.'
+          '${isReceived ? '\n\nSaldo kantong dana terkait akan otomatis dikurangi kembali.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.overTerracotta,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await ref.read(appDatabaseProvider).financeDao.deleteIncomeEntry(entry.id);
+      unawaited(ref.read(syncServiceProvider).flushOutbox());
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Pemasukan "${entry.title}" dihapus.')),
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _showIncomeEntrySheet(
     BuildContext context,
     String householdId,
-    String periodMonth,
-  ) async {
-    final titleController = TextEditingController();
-    final amountController = TextEditingController();
+    String periodMonth, {
+    IncomeEntry? existing,
+  }) async {
+    final titleController = TextEditingController(text: existing?.title ?? '');
+    final amountController = TextEditingController(
+      text: existing != null ? MoneyFormatter.formatDigits(existing.amount) : '',
+    );
     final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
-    var incomeType = 'FIXED';
-    var isReceived = true;
-    String? selectedAccountId =
-        accounts.isNotEmpty ? accounts.first.id : null;
+    var incomeType = existing?.incomeType ?? 'FIXED';
+    var isReceived = existing != null ? existing.status == 'RECEIVED' : true;
+    String? selectedAccountId = existing != null
+        ? (accounts.any((a) => a.id == existing.accountId)
+            ? existing.accountId
+            : (accounts.isNotEmpty ? accounts.first.id : null))
+        : (accounts.isNotEmpty ? accounts.first.id : null);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -246,8 +299,32 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Tambah Pemasukan',
-                    style: Theme.of(ctx).textTheme.titleLarge),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      existing == null ? 'Tambah Pemasukan' : 'Edit Pemasukan',
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                    ),
+                    if (existing != null)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.overTerracotta,
+                        ),
+                        tooltip: 'Hapus Pemasukan',
+                        onPressed: () async {
+                          final deleted = await _confirmDeleteIncomeEntry(
+                            ctx,
+                            existing,
+                          );
+                          if (deleted && ctx.mounted) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: const [
@@ -261,7 +338,9 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                   onSelectionChanged: (s) {
                     setModalState(() {
                       incomeType = s.first;
-                      isReceived = incomeType == 'FIXED';
+                      if (existing == null) {
+                        isReceived = incomeType == 'FIXED';
+                      }
                     });
                   },
                 ),
@@ -329,19 +408,33 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                     final title = titleController.text.trim();
                     if (title.isEmpty || amount <= 0) return;
 
-                    await ref.read(appDatabaseProvider).financeDao.addIncomeEntry(
-                          householdId: householdId,
-                          title: title,
-                          incomeType: incomeType,
-                          periodMonth: periodMonth,
-                          amount: amount,
-                          isReceived: isReceived,
-                          accountId: selectedAccountId,
-                        );
+                    final dao = ref.read(appDatabaseProvider).financeDao;
+                    if (existing == null) {
+                      await dao.addIncomeEntry(
+                        householdId: householdId,
+                        title: title,
+                        incomeType: incomeType,
+                        periodMonth: periodMonth,
+                        amount: amount,
+                        isReceived: isReceived,
+                        accountId: selectedAccountId,
+                      );
+                    } else {
+                      await dao.updateIncomeEntry(
+                        entryId: existing.id,
+                        title: title,
+                        incomeType: incomeType,
+                        amount: amount,
+                        isReceived: isReceived,
+                        accountId: selectedAccountId,
+                      );
+                    }
                     unawaited(ref.read(syncServiceProvider).flushOutbox());
                     if (ctx.mounted) Navigator.of(ctx).pop();
                   },
-                  child: const Text('Simpan Pemasukan'),
+                  child: Text(
+                    existing == null ? 'Simpan Pemasukan' : 'Simpan Perubahan',
+                  ),
                 ),
               ],
             ),
@@ -1233,12 +1326,14 @@ class _IncomeEntryList extends StatelessWidget {
     required this.entries,
     required this.accounts,
     required this.onMarkReceived,
+    required this.onEdit,
     required this.onDelete,
   });
 
   final List<IncomeEntry> entries;
   final List<FundingAccount> accounts;
   final ValueChanged<IncomeEntry> onMarkReceived;
+  final ValueChanged<IncomeEntry>? onEdit;
   final ValueChanged<IncomeEntry> onDelete;
 
   @override
@@ -1265,37 +1360,78 @@ class _IncomeEntryList extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Card(
-            child: ListTile(
-              title: Text(entry.title),
-              subtitle: Text(
-                '${isFixed ? "Pemasukan Pasti" : "Tambahan / Tidak Pasti"} • '
-                '${isReceived ? "Sudah Masuk" : "Estimasi"}'
-                '${accName != null ? " • $accName" : ""}',
-              ),
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  MoneyText(
-                    amount: entry.amount,
-                    color: isReceived
-                        ? AppColors.safeGreen
-                        : AppColors.warningAmber,
-                  ),
-                  if (!isReceived)
-                    GestureDetector(
-                      onTap: () => onMarkReceived(entry),
-                      child: Text(
-                        'Tandai Masuk',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.primarySage,
-                              fontWeight: FontWeight.w700,
-                            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: onEdit == null ? null : () => onEdit!(entry),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${isFixed ? "Pemasukan Pasti" : "Tambahan / Tidak Pasti"} • '
+                            '${isReceived ? "Sudah Masuk" : "Estimasi"}'
+                            '${accName != null ? " • $accName" : ""}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        MoneyText(
+                          amount: entry.amount,
+                          color: isReceived
+                              ? AppColors.safeGreen
+                              : AppColors.warningAmber,
+                        ),
+                        if (!isReceived)
+                          GestureDetector(
+                            onTap: () => onMarkReceived(entry),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                'Tandai Masuk',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: AppColors.primarySage,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (onEdit != null)
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        color: AppColors.primarySage,
+                        tooltip: 'Edit Pemasukan',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onEdit!(entry),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                      color: AppColors.overTerracotta,
+                      tooltip: 'Hapus Pemasukan',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => onDelete(entry),
+                    ),
+                  ],
+                ),
               ),
-              onLongPress: () => onDelete(entry),
             ),
           ),
         );
