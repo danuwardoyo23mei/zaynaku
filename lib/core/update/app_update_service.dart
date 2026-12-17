@@ -15,6 +15,7 @@ class AppUpdateInfo {
     required this.releaseNotes,
     required this.downloadUrl,
     required this.releasePageUrl,
+    this.apkSizeBytes,
   });
 
   final String currentVersion;
@@ -24,6 +25,7 @@ class AppUpdateInfo {
   final String releaseNotes;
   final String? downloadUrl;
   final String releasePageUrl;
+  final int? apkSizeBytes;
 }
 
 enum ApkInstallResult { launched, needPermission }
@@ -77,6 +79,57 @@ abstract final class AppUpdateService {
     } catch (_) {}
   }
 
+  /// Queries device CPU ABIs (e.g. `['arm64-v8a', 'armeabi-v7a']`) from Android.
+  static Future<List<String>> getDeviceSupportedAbis() async {
+    try {
+      final abis = await _channel.invokeListMethod<String>('getSupportedAbis');
+      return abis ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Selects the smallest matching APK asset for the device's ABI, falling back
+  /// to universal or the first available `.apk` asset.
+  static ({String? url, int? sizeBytes}) selectBestApkAsset(
+    List<dynamic> assets,
+    List<String> supportedAbis,
+  ) {
+    final apkEntries = <({String name, String url, int? size})>[];
+    for (final item in assets) {
+      if (item is Map) {
+        final name = (item['name'] as String?) ?? '';
+        final url = item['browser_download_url'] as String?;
+        final size = (item['size'] as num?)?.toInt();
+        if (name.toLowerCase().endsWith('.apk') && url != null && url.isNotEmpty) {
+          apkEntries.add((name: name, url: url, size: size));
+        }
+      }
+    }
+    if (apkEntries.isEmpty) return (url: null, sizeBytes: null);
+
+    // 1. Prefer exact ABI match in device preference order.
+    for (final abi in supportedAbis) {
+      final needle = abi.toLowerCase();
+      for (final entry in apkEntries) {
+        if (entry.name.toLowerCase().contains(needle)) {
+          return (url: entry.url, sizeBytes: entry.size);
+        }
+      }
+    }
+
+    // 2. Fallback to universal APK if published alongside split APKs.
+    for (final entry in apkEntries) {
+      if (entry.name.toLowerCase().contains('universal')) {
+        return (url: entry.url, sizeBytes: entry.size);
+      }
+    }
+
+    // 3. Fallback to first APK asset.
+    final first = apkEntries.first;
+    return (url: first.url, sizeBytes: first.size);
+  }
+
   static Future<AppUpdateInfo> checkLatestRelease() async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
@@ -115,20 +168,11 @@ abstract final class AppUpdateService {
       final htmlUrl = (json['html_url'] as String?) ??
           'https://github.com/${AppEnv.githubRepo}/releases';
 
-      String? apkUrl;
       final assets = json['assets'];
-      if (assets is List) {
-        for (final item in assets) {
-          if (item is Map<String, dynamic>) {
-            final name = (item['name'] as String?) ?? '';
-            final url = item['browser_download_url'] as String?;
-            if (name.toLowerCase().endsWith('.apk') && url != null) {
-              apkUrl = url;
-              break;
-            }
-          }
-        }
-      }
+      final abis = await getDeviceSupportedAbis();
+      final selected = assets is List
+          ? selectBestApkAsset(assets, abis)
+          : (url: null, sizeBytes: null);
 
       final hasUpdate = compareVersions(latestClean, AppEnv.appVersion) > 0;
       return AppUpdateInfo(
@@ -137,55 +181,79 @@ abstract final class AppUpdateService {
         hasUpdate: hasUpdate,
         releaseTitle: title,
         releaseNotes: notes,
-        downloadUrl: apkUrl,
+        downloadUrl: selected.url,
         releasePageUrl: htmlUrl,
+        apkSizeBytes: selected.sizeBytes,
       );
     } finally {
       client.close(force: true);
     }
   }
 
-  /// Downloads the APK directly inside Zaynaku with streaming progress.
+  /// Downloads the APK directly inside Zaynaku with streaming disk I/O backpressure
+  /// and throttled progress callbacks to prevent memory/UI overload.
   static Future<String> downloadApkWithProgress({
     required String url,
     required void Function(int receivedBytes, int totalBytes) onProgress,
     bool Function()? isCancelled,
+    Directory? targetDirectory,
   }) async {
-    await cleanupCachedInstallers();
-    final dir = await _updatesDir();
+    if (targetDirectory == null) {
+      await cleanupCachedInstallers();
+    }
+    final dir = targetDirectory ?? await _updatesDir();
     await dir.create(recursive: true);
 
     final partPath = p.join(dir.path, 'zaynaku-update.apk.part');
     final finalPath = p.join(dir.path, 'zaynaku-update.apk');
     final partFile = File(partPath);
-    final sink = partFile.openWrite();
+    RandomAccessFile? raf;
 
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = false;
     var completed = false;
     try {
       final req = await client.getUrl(Uri.parse(url));
+      req.followRedirects = true;
+      req.maxRedirects = 8;
       req.headers.set('User-Agent', 'Zaynaku-App/${AppEnv.appVersion}');
-      final res = await req.close();
+      final res = await req.close().timeout(const Duration(seconds: 30));
 
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw HttpException('Gagal unduh APK (HTTP ${res.statusCode})');
       }
 
+      raf = await partFile.open(mode: FileMode.write);
       final totalBytes = res.contentLength > 0 ? res.contentLength : 0;
       var receivedBytes = 0;
+      var lastProgressAt = DateTime.fromMillisecondsSinceEpoch(0);
+      var lastPercent = -1;
 
       await for (final chunk in res) {
         if (isCancelled != null && isCancelled()) {
           throw StateError('CANCELLED');
         }
-        sink.add(chunk);
+        await raf.writeFrom(chunk);
         receivedBytes += chunk.length;
-        onProgress(receivedBytes, totalBytes);
+
+        final now = DateTime.now();
+        final currentPercent =
+            totalBytes > 0 ? ((receivedBytes * 100) ~/ totalBytes) : -1;
+        final elapsedMs = now.difference(lastProgressAt).inMilliseconds;
+        final isFinished = totalBytes > 0 && receivedBytes >= totalBytes;
+
+        if (isFinished || elapsedMs >= 200 || currentPercent > lastPercent) {
+          lastProgressAt = now;
+          lastPercent = currentPercent;
+          onProgress(receivedBytes, totalBytes);
+        }
       }
 
-      await sink.flush();
-      await sink.close();
+      onProgress(receivedBytes, totalBytes);
+      await raf.flush();
+      await raf.close();
+      raf = null;
 
       final targetFile = File(finalPath);
       if (await targetFile.exists()) {
@@ -195,11 +263,19 @@ abstract final class AppUpdateService {
       completed = true;
       return finalPath;
     } finally {
-      if (!completed) {
+      if (raf != null) {
         try {
-          await sink.close();
+          await raf.close();
         } catch (_) {}
-        await cleanupCachedInstallers();
+      }
+      if (!completed) {
+        if (targetDirectory == null) {
+          await cleanupCachedInstallers();
+        } else {
+          try {
+            if (await partFile.exists()) await partFile.delete();
+          } catch (_) {}
+        }
       }
       client.close(force: true);
     }

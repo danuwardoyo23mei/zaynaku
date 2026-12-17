@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../utils/period_helper.dart';
@@ -1263,6 +1264,25 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         },
       );
     });
+
+    final receiptPath = existing.receiptPath?.trim();
+    if (receiptPath != null && receiptPath.isNotEmpty) {
+      try {
+        final stillReferenced = await (select(transactions)
+              ..where(
+                (t) =>
+                    t.deletedAt.isNull() & t.receiptPath.equals(receiptPath),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+        if (stillReferenced == null) {
+          final file = File(receiptPath);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        }
+      } catch (_) {}
+    }
   }
 
   /// Marks today as "Nihil Pengeluaran" so discipline streaks stay active without dummy transactions.

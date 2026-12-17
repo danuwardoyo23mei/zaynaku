@@ -20,6 +20,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getSupportedAbis" -> {
+                        result.success(Build.SUPPORTED_ABIS.toList())
+                    }
+
                     "canInstallPackages" -> {
                         val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             packageManager.canRequestPackageInstalls()

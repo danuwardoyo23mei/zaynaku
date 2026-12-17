@@ -9,11 +9,10 @@ import 'core/notifications/background_scheduler.dart';
 import 'core/providers/app_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
-import 'core/update/app_update_service.dart';
+import 'core/utils/storage_maintenance_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  unawaited(AppUpdateService.cleanupCachedInstallers());
   await initializeDateFormatting('id_ID');
 
   if (AppEnv.isCloudSyncConfigured) {
@@ -25,6 +24,7 @@ Future<void> main() async {
 
   final container = ProviderContainer();
   final db = container.read(appDatabaseProvider);
+  unawaited(StorageMaintenanceService.runStartupCleanup(db));
   final launch = await container.read(notificationServiceProvider).initialize(db);
   if (launch.launchBillId != null) {
     container.read(launchBillInstanceIdProvider.notifier).state =

@@ -702,7 +702,8 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Versi terpasang: v${widget.info.currentVersion}',
+              'Versi terpasang: v${widget.info.currentVersion}'
+              '${widget.info.apkSizeBytes != null ? ' • Unduhan ${AppUpdateService.formatBytesMb(widget.info.apkSizeBytes!)}' : ''}',
               style: textTheme.bodySmall,
             ),
             const SizedBox(height: 10),
@@ -748,7 +749,7 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                 Text(widget.info.releaseNotes.trim()),
               const SizedBox(height: 8),
               Text(
-                'File installer diunduh langsung dan akan otomatis dihapus setelah pembaruan selesai.',
+                'File update akan menimpa versi lama secara efisien dan installer sementara otomatis dihapus setelah selesai agar memori HP tetap lega.',
                 style: textTheme.bodySmall,
               ),
             ],
@@ -769,6 +770,15 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
           onPressed: _cancelAndCleanup,
           child: const Text('Batal'),
         ),
+        if (!_needsPermission)
+          TextButton(
+            onPressed: () async {
+              _cancelled = true;
+              await AppUpdateService.launchFallbackUrl(widget.info);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Lewat Browser'),
+          ),
         if (_needsPermission && _downloadedApkPath != null)
           FilledButton.icon(
             onPressed: () => _triggerInstall(_downloadedApkPath!),
