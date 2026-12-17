@@ -5,10 +5,12 @@ import '../../core/database/app_database.dart';
 import '../../core/database/daos/finance_dao.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/money_formatter.dart';
 import '../../core/utils/period_helper.dart';
 import '../../core/widgets/budget_progress_bar.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
+import '../../core/widgets/searchable_dropdown_field.dart';
 import '../transactions/quick_input_sheet.dart';
 import 'domain/waterfall_calculator.dart';
 import 'funding_account_widgets.dart';
@@ -106,6 +108,9 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                           householdId,
                           existing: cat,
                         ),
+                onDeleteCategory: householdId == null
+                    ? null
+                    : (cat) => _confirmDeleteBudgetCategory(context, cat),
                 onDepositSavingFund: (cat) {
                   showModalBottomSheet<void>(
                     context: context,
@@ -273,24 +278,31 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                 TextField(
                   controller: amountController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Nominal (Rp)',
                   ),
                 ),
                 if (accounts.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedAccountId,
-                    decoration: const InputDecoration(
-                      labelText: 'Masuk ke Sumber Dana',
-                    ),
-                    items: accounts
+                  SearchableDropdownField<String>(
+                    label: 'Masuk ke Sumber Dana',
+                    hintText: 'Ketik nama bank / dompet...',
+                    selectedValue: selectedAccountId,
+                    options: accounts
                         .map(
-                          (a) => DropdownMenuItem(
+                          (a) => SearchableDropdownOption<String>(
                             value: a.id,
-                            child: Text(
-                              '${FundingAccountStyle.typeLabel(a.accountType)} • ${a.name}',
+                            label:
+                                '${FundingAccountStyle.typeLabel(a.accountType)} • ${a.name}',
+                            subtitle: MoneyFormatter.formatIdr(a.balance),
+                            leading: Icon(
+                              FundingAccountStyle.typeIcon(a.accountType),
+                              size: 18,
+                              color:
+                                  FundingAccountStyle.typeColor(a.accountType),
                             ),
+                            searchTerms: '${a.name} ${a.purpose}',
                           ),
                         )
                         .toList(),
@@ -313,10 +325,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: () async {
-                    final amount = int.tryParse(
-                          amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                        ) ??
-                        0;
+                    final amount = MoneyFormatter.parseIdr(amountController.text);
                     final title = titleController.text.trim();
                     if (title.isEmpty || amount <= 0) return;
 
@@ -346,7 +355,9 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     BuildContext context,
     IncomeEntry entry,
   ) async {
-    final amountController = TextEditingController(text: '${entry.amount}');
+    final amountController = TextEditingController(
+      text: MoneyFormatter.formatDigits(entry.amount),
+    );
     final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
     String? selectedAccountId = entry.accountId ??
         (accounts.isNotEmpty ? accounts.first.id : null);
@@ -365,22 +376,22 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               TextField(
                 controller: amountController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsSeparatorInputFormatter()],
                 decoration: const InputDecoration(
                   labelText: 'Nominal Riil Diterima (Rp)',
                 ),
               ),
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedAccountId,
-                  decoration: const InputDecoration(
-                    labelText: 'Masuk ke Sumber Dana',
-                  ),
-                  items: accounts
+                SearchableDropdownField<String>(
+                  label: 'Masuk ke Sumber Dana',
+                  selectedValue: selectedAccountId,
+                  options: accounts
                       .map(
-                        (a) => DropdownMenuItem(
+                        (a) => SearchableDropdownOption<String>(
                           value: a.id,
-                          child: Text(a.name),
+                          label: a.name,
+                          subtitle: FundingAccountStyle.typeLabel(a.accountType),
                         ),
                       )
                       .toList(),
@@ -397,10 +408,8 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
             ),
             FilledButton(
               onPressed: () async {
-                final actual = int.tryParse(
-                      amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                    ) ??
-                    entry.amount;
+                final parsed = MoneyFormatter.parseIdr(amountController.text);
+                final actual = parsed > 0 ? parsed : entry.amount;
                 await ref.read(appDatabaseProvider).financeDao.markIncomeReceived(
                       entryId: entry.id,
                       actualAmount: actual,
@@ -417,6 +426,47 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     );
   }
 
+  Future<bool> _confirmDeleteBudgetCategory(
+    BuildContext context,
+    BudgetCategory cat,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pos Anggaran?'),
+        content: Text(
+          'Pos "${cat.name}" akan dihapus dari daftar anggaran aktif. '
+          'Riwayat transaksi lama tetap aman tersimpan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.overTerracotta,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await ref.read(appDatabaseProvider).financeDao.deleteBudgetCategory(cat.id);
+      unawaited(ref.read(syncServiceProvider).flushOutbox());
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Pos anggaran "${cat.name}" dihapus.')),
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _showBudgetCategorySheet(
     BuildContext context,
     String householdId, {
@@ -424,7 +474,14 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
   }) async {
     final nameController = TextEditingController(text: existing?.name ?? '');
     final limitController = TextEditingController(
-      text: existing != null ? '${existing.monthlyLimit}' : '',
+      text: existing != null
+          ? MoneyFormatter.formatDigits(existing.monthlyLimit)
+          : '',
+    );
+    final targetController = TextEditingController(
+      text: (existing != null && existing.targetAmount > 0)
+          ? MoneyFormatter.formatDigits(existing.targetAmount)
+          : '',
     );
     var priority = existing?.priority ?? 1;
     var categoryKind = existing?.categoryKind ?? 'EXPENSE';
@@ -449,43 +506,102 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  existing == null ? 'Tambah Pos Anggaran' : 'Edit Pos Anggaran',
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Kebutuhan / Dana (mis. Dana Pendidikan)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: limitController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Target / Batas Anggaran Bulanan (Rp)',
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      existing == null
+                          ? 'Tambah Pos Anggaran'
+                          : 'Edit Pos Anggaran',
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                    ),
+                    if (existing != null)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.overTerracotta,
+                        ),
+                        tooltip: 'Hapus Pos Anggaran',
+                        onPressed: () async {
+                          final deleted = await _confirmDeleteBudgetCategory(
+                            ctx,
+                            existing,
+                          );
+                          if (deleted && ctx.mounted) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(
                       value: 'EXPENSE',
-                      icon: Icon(Icons.shopping_bag_outlined, size: 17),
-                      label: Text('Pengeluaran Rutin'),
+                      icon: Icon(Icons.shopping_bag_outlined, size: 16),
+                      label: Text('Rutin'),
                     ),
                     ButtonSegment(
                       value: 'SAVING_FUND',
-                      icon: Icon(Icons.savings_outlined, size: 17),
-                      label: Text('Tabungan / Tujuan'),
+                      icon: Icon(Icons.savings_outlined, size: 16),
+                      label: Text('Tabungan'),
+                    ),
+                    ButtonSegment(
+                      value: 'INSTALLMENT',
+                      icon: Icon(Icons.credit_score_outlined, size: 16),
+                      label: Text('Cicilan'),
                     ),
                   ],
                   selected: {categoryKind},
                   onSelectionChanged: (s) =>
                       setModalState(() => categoryKind = s.first),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameController,
+                  decoration: InputDecoration(
+                    labelText: switch (categoryKind) {
+                      'SAVING_FUND' =>
+                        'Nama Tabungan / Tujuan (mis. Dana Pendidikan)',
+                      'INSTALLMENT' =>
+                        'Nama Anggaran Cicilan (mis. Cicilan Motor)',
+                      _ => 'Nama Pos Anggaran (mis. Belanja Dapur)',
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: limitController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
+                  decoration: InputDecoration(
+                    labelText: switch (categoryKind) {
+                      'SAVING_FUND' => 'Rencana Setoran Bulanan (Rp)',
+                      'INSTALLMENT' => 'Rencana Angsuran Bulanan (Rp)',
+                      _ => 'Batas Anggaran Bulanan (Rp)',
+                    },
+                    helperText: categoryKind == 'EXPENSE'
+                        ? null
+                        : 'Nominal bulanan inilah yang masuk Total Anggaran & Arus Kas',
+                  ),
+                ),
+                if (categoryKind == 'SAVING_FUND' ||
+                    categoryKind == 'INSTALLMENT') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: targetController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
+                    decoration: InputDecoration(
+                      labelText: categoryKind == 'SAVING_FUND'
+                          ? 'Target Total Tabungan / Acuan (Rp, opsional)'
+                          : 'Target Total Pelunasan / Angsuran (Rp, opsional)',
+                      helperText:
+                          'Hanya acuan rencana jangka panjang, tidak membebani arus kas bulanan',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SegmentedButton<int>(
                   segments: const [
@@ -501,10 +617,10 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                 FilledButton(
                   onPressed: () async {
                     final name = nameController.text.trim();
-                    final limit = int.tryParse(
-                          limitController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                        ) ??
-                        0;
+                    final limit = MoneyFormatter.parseIdr(limitController.text);
+                    final target = categoryKind == 'EXPENSE'
+                        ? 0
+                        : MoneyFormatter.parseIdr(targetController.text);
                     if (name.isEmpty) return;
 
                     await ref
@@ -516,10 +632,16 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                           name: name,
                           priority: priority,
                           monthlyLimit: limit,
+                          targetAmount: target,
                           categoryKind: categoryKind,
-                          iconKey: categoryKind == 'SAVING_FUND'
-                              ? 'savings'
-                              : (existing?.iconKey ?? 'wallet'),
+                          iconKey: switch (categoryKind) {
+                            'SAVING_FUND' => 'savings',
+                            'INSTALLMENT' => 'credit_score',
+                            _ => (existing?.iconKey == 'savings' ||
+                                    existing?.iconKey == 'credit_score')
+                                ? 'wallet'
+                                : (existing?.iconKey ?? 'wallet'),
+                          },
                         );
                     unawaited(ref.read(syncServiceProvider).flushOutbox());
                     if (ctx.mounted) Navigator.of(ctx).pop();
@@ -727,6 +849,7 @@ class _WaterfallSafetyBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final (Color color, IconData icon, String message) =
         switch (summary.safetyStatus) {
       WaterfallSafetyStatus.p1Deficit => (
@@ -763,34 +886,93 @@ class _WaterfallSafetyBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Pemasukan Pasti',
-                  style: Theme.of(context).textTheme.bodySmall),
-              MoneyText(amount: summary.totalFixedPlanned, color: color),
-            ],
+          _SummaryMetricRow(
+            label: 'Total Budget P1 (Wajib)',
+            amount: summary.p1.budgetLimit,
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Total Budget P1 (Wajib)',
-                  style: Theme.of(context).textTheme.bodySmall),
-              MoneyText(amount: summary.p1.budgetLimit),
-            ],
+          _SummaryMetricRow(
+            label: 'Total Budget P2 (Penting)',
+            amount: summary.p2.budgetLimit,
+          ),
+          const SizedBox(height: 4),
+          _SummaryMetricRow(
+            label: 'Total Budget P3 (Fleksibel)',
+            amount: summary.p3.budgetLimit,
+          ),
+          const Divider(height: 14),
+          _SummaryMetricRow(
+            label: 'Total Semua Anggaran (Bulanan)',
+            amount: summary.totalBudgeted,
+            bold: true,
+            color: AppColors.primarySage,
+          ),
+          const SizedBox(height: 4),
+          _SummaryMetricRow(
+            label: 'Rencana Pemasukan Bulan Ini',
+            amount: summary.totalPlannedIncome,
+          ),
+          const SizedBox(height: 4),
+          _SummaryMetricRow(
+            label: 'Proyeksi Sisa Rencana Arus Kas',
+            amount: summary.plannedCashflowSurplus,
+            signed: true,
+            bold: true,
+            color: summary.plannedCashflowSurplus >= 0
+                ? AppColors.safeGreen
+                : AppColors.overTerracotta,
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SummaryMetricRow extends StatelessWidget {
+  const _SummaryMetricRow({
+    required this.label,
+    required this.amount,
+    this.bold = false,
+    this.signed = false,
+    this.color,
+  });
+
+  final String label;
+  final int amount;
+  final bool bold;
+  final bool signed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: bold
+                ? textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)
+                : textTheme.bodySmall,
+          ),
+        ),
+        MoneyText(
+          amount: amount,
+          signed: signed,
+          color: color,
+          style: bold ? textTheme.titleSmall : textTheme.bodySmall,
+        ),
+      ],
     );
   }
 }
@@ -799,12 +981,14 @@ class _PriorityBudgetList extends StatelessWidget {
   const _PriorityBudgetList({
     required this.items,
     required this.onEditCategory,
+    required this.onDeleteCategory,
     required this.onDepositSavingFund,
     required this.onUseSavingFund,
   });
 
   final List<CategorySpendingView> items;
   final ValueChanged<BudgetCategory>? onEditCategory;
+  final ValueChanged<BudgetCategory>? onDeleteCategory;
   final ValueChanged<BudgetCategory> onDepositSavingFund;
   final ValueChanged<BudgetCategory> onUseSavingFund;
 
@@ -840,13 +1024,37 @@ class _PriorityBudgetList extends StatelessWidget {
   ) {
     if (tierItems.isEmpty) return const SizedBox.shrink();
 
+    final tierLimit = tierItems.fold<int>(
+      0,
+      (sum, item) => sum + item.category.monthlyLimit,
+    );
+    final tierRealized = tierItems.fold<int>(
+      0,
+      (sum, item) =>
+          sum +
+          (item.category.categoryKind == 'SAVING_FUND'
+              ? item.savedInPeriod
+              : item.spent),
+    );
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PriorityBadge(priority: priority),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                PriorityBadge(priority: priority),
+                Text(
+                  '${MoneyFormatter.formatIdr(tierRealized)} / ${MoneyFormatter.formatIdr(tierLimit)}',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             for (final item in tierItems) ...[
               InkWell(
@@ -872,8 +1080,9 @@ class _PriorityBudgetList extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                if (item.category.categoryKind ==
-                                    'SAVING_FUND') ...[
+                                if (item.category.categoryKind == 'SAVING_FUND' ||
+                                    item.category.categoryKind ==
+                                        'INSTALLMENT') ...[
                                   const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -881,16 +1090,26 @@ class _PriorityBudgetList extends StatelessWidget {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.sunnyGoldSoft,
+                                      color: item.category.categoryKind ==
+                                              'SAVING_FUND'
+                                          ? AppColors.sunnyGoldSoft
+                                          : AppColors.skyBlue
+                                              .withValues(alpha: 0.14),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      'Dana',
+                                      item.category.categoryKind ==
+                                              'SAVING_FUND'
+                                          ? 'Tabungan'
+                                          : 'Cicilan',
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: AppColors.warningAmber,
+                                            color: item.category.categoryKind ==
+                                                    'SAVING_FUND'
+                                                ? AppColors.warningAmber
+                                                : AppColors.skyBlue,
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
@@ -899,12 +1118,41 @@ class _PriorityBudgetList extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (onDeleteCategory != null)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                              ),
+                              color: AppColors.overTerracotta,
+                              tooltip: 'Hapus Pos Anggaran',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              onPressed: () =>
+                                  onDeleteCategory!(item.category),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           Row(
                             children: [
                               MoneyText(
-                                amount: item.spent,
+                                amount: item.category.categoryKind ==
+                                        'SAVING_FUND'
+                                    ? item.savedInPeriod
+                                    : item.spent,
                                 style: Theme.of(context).textTheme.bodySmall,
-                                color: item.spent > item.category.monthlyLimit &&
+                                color: item.category.categoryKind !=
+                                            'SAVING_FUND' &&
+                                        item.spent >
+                                            item.category.monthlyLimit &&
                                         item.category.monthlyLimit > 0
                                     ? AppColors.overTerracotta
                                     : null,
@@ -917,8 +1165,19 @@ class _PriorityBudgetList extends StatelessWidget {
                                 amount: item.category.monthlyLimit,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
+                              Text(
+                                item.category.categoryKind == 'EXPENSE'
+                                    ? ''
+                                    : ' /bln',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             ],
                           ),
+                          if (item.category.targetAmount > 0)
+                            Text(
+                              'Target: ${MoneyFormatter.formatIdr(item.category.targetAmount)}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
                         ],
                       ),
                       if (item.category.categoryKind == 'SAVING_FUND') ...[
@@ -951,7 +1210,9 @@ class _PriorityBudgetList extends StatelessWidget {
                       ],
                       const SizedBox(height: 6),
                       BudgetProgressBar(
-                        spent: item.spent,
+                        spent: item.category.categoryKind == 'SAVING_FUND'
+                            ? item.savedInPeriod
+                            : item.spent,
                         limit: item.category.monthlyLimit,
                       ),
                     ],

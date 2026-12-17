@@ -6,6 +6,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
 import '../../core/widgets/money_text.dart';
+import '../../core/widgets/searchable_dropdown_field.dart';
 import '../budget/funding_account_widgets.dart';
 
 abstract final class AssetTypeStyle {
@@ -324,10 +325,10 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final qtyCtrl = TextEditingController(text: existing?.quantityLabel ?? '');
     final costCtrl = TextEditingController(
-      text: existing != null ? '${existing.costBasis}' : '',
+      text: existing != null ? MoneyFormatter.formatDigits(existing.costBasis) : '',
     );
     final valueCtrl = TextEditingController(
-      text: existing != null ? '${existing.currentValue}' : '',
+      text: existing != null ? MoneyFormatter.formatDigits(existing.currentValue) : '',
     );
     final notesCtrl = TextEditingController(text: existing?.notes ?? '');
     var assetType = existing?.assetType ?? 'GOLD';
@@ -415,6 +416,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                 TextField(
                   controller: costCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Modal Beli / Pokok Awal (Rp)',
                   ),
@@ -423,6 +425,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                 TextField(
                   controller: valueCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Nilai Pasar Saat Ini (Rp)',
                     helperText: 'Kosongkan jika sama dengan modal awal',
@@ -440,14 +443,10 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                   onPressed: () async {
                     final name = nameCtrl.text.trim();
                     if (name.isEmpty) return;
-                    final cost = int.tryParse(
-                          costCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                        ) ??
-                        0;
-                    final rawVal = int.tryParse(
-                      valueCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                    );
-                    final currentVal = rawVal ?? cost;
+                    final cost = MoneyFormatter.parseIdr(costCtrl.text);
+                    final currentVal = valueCtrl.text.trim().isEmpty
+                        ? cost
+                        : MoneyFormatter.parseIdr(valueCtrl.text);
 
                     await ref
                         .read(appDatabaseProvider)
@@ -501,6 +500,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                 TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Nominal Tambahan (Rp)',
                   ),
@@ -516,18 +516,23 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                         setDialogState(() => deductFromAccount = v),
                   ),
                   if (deductFromAccount)
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedAccountId,
-                      decoration: const InputDecoration(
-                        labelText: 'Pilih Sumber Dana',
-                      ),
-                      items: accounts
+                    SearchableDropdownField<String>(
+                      label: 'Pilih Sumber Dana',
+                      selectedValue: selectedAccountId,
+                      options: accounts
                           .map(
-                            (a) => DropdownMenuItem(
+                            (a) => SearchableDropdownOption<String>(
                               value: a.id,
-                              child: Text(
-                                '${FundingAccountStyle.typeLabel(a.accountType)} • ${a.name}',
+                              label:
+                                  '${FundingAccountStyle.typeLabel(a.accountType)} • ${a.name}',
+                              subtitle: MoneyFormatter.formatIdr(a.balance),
+                              leading: Icon(
+                                FundingAccountStyle.typeIcon(a.accountType),
+                                size: 18,
+                                color:
+                                    FundingAccountStyle.typeColor(a.accountType),
                               ),
+                              searchTerms: '${a.name} ${a.purpose}',
                             ),
                           )
                           .toList(),
@@ -545,10 +550,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
             ),
             FilledButton(
               onPressed: () async {
-                final amount = int.tryParse(
-                      amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                    ) ??
-                    0;
+                final amount = MoneyFormatter.parseIdr(amountCtrl.text);
                 if (amount <= 0) return;
 
                 await ref
@@ -575,7 +577,9 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
     BuildContext context,
     AssetHolding asset,
   ) async {
-    final valCtrl = TextEditingController(text: '${asset.currentValue}');
+    final valCtrl = TextEditingController(
+      text: MoneyFormatter.formatDigits(asset.currentValue),
+    );
     final qtyCtrl = TextEditingController(text: asset.quantityLabel);
 
     await showDialog<void>(
@@ -588,6 +592,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
             TextField(
               controller: valCtrl,
               keyboardType: TextInputType.number,
+              inputFormatters: [ThousandsSeparatorInputFormatter()],
               decoration: const InputDecoration(
                 labelText: 'Nilai Pasar Terbaru (Rp)',
               ),
@@ -608,10 +613,9 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final nextVal = int.tryParse(
-                    valCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                  ) ??
-                  asset.currentValue;
+              final nextVal = valCtrl.text.trim().isEmpty
+                  ? asset.currentValue
+                  : MoneyFormatter.parseIdr(valCtrl.text);
               await ref
                   .read(appDatabaseProvider)
                   .financeDao

@@ -167,7 +167,7 @@ class ReportsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Angka bersih setelah pengeluaran tertunaikan, tagihan belum tertunaikan, dan sisa pos anggaran.',
+                          'Angka bersih dari saldo kantong dana & arus kas setelah tagihan belum dibayar dan sisa rencana pos anggaran bulanan.',
                           style: textTheme.bodySmall,
                         ),
                         const SizedBox(height: 10),
@@ -180,6 +180,13 @@ class ReportsScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  _ReportLine(
+                    label: 'Total Saldo Kantong Dana (Tunai, E-Wallet, Bank)',
+                    amount: wf.totalFundingBalance,
+                    bold: true,
+                    color: AppColors.primarySage,
+                  ),
+                  const SizedBox(height: 6),
                   _ReportLine(
                     label: 'Pemasukan Pasti (Masuk)',
                     amount: wf.fixedReceived,
@@ -195,13 +202,30 @@ class ReportsScreen extends ConsumerWidget {
                   _ReportLine(
                     label: 'Total Pemasukan Terealisasi',
                     amount: wf.totalReceivedIncome,
-                    bold: true,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: 'Pengeluaran Tertunaikan Bulan Ini',
+                    amount: wf.totalSpent,
+                    color: AppColors.overTerracotta,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: 'Arus Kas Bulan Ini (Masuk − Keluar)',
+                    amount: report.netCashflow,
+                    signed: true,
+                    color: report.netCashflow >= 0
+                        ? AppColors.safeGreen
+                        : AppColors.overTerracotta,
                   ),
                   const Divider(height: 18),
                   _ReportLine(
-                    label: '(-) Pengeluaran Tertunaikan',
-                    amount: wf.totalSpent,
-                    color: AppColors.overTerracotta,
+                    label: 'Total Saldo Tersedia Saat Ini',
+                    amount: report.availableCashBeforeBills,
+                    bold: true,
+                    color: report.availableCashBeforeBills >= 0
+                        ? AppColors.primarySage
+                        : AppColors.overTerracotta,
                   ),
                   const SizedBox(height: 6),
                   _ReportLine(
@@ -221,9 +245,30 @@ class ReportsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   _ReportLine(
-                    label: '(-) Cadangan Sisa Pos Anggaran',
+                    label: '(-) Cadangan Sisa Pos Anggaran Bulanan',
                     amount: report.remainingBudgetCommitment,
                     color: AppColors.priority3,
+                  ),
+                  const Divider(height: 18),
+                  _ReportLine(
+                    label: 'Rencana Pemasukan Bulan Ini',
+                    amount: wf.totalPlannedIncome,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: '(-) Total Anggaran Bulanan (P1+P2+P3)',
+                    amount: wf.totalBudgeted,
+                    color: AppColors.priority2,
+                  ),
+                  const SizedBox(height: 6),
+                  _ReportLine(
+                    label: 'Proyeksi Sisa Rencana Arus Kas',
+                    amount: report.plannedCashflowSurplus,
+                    signed: true,
+                    bold: true,
+                    color: report.plannedCashflowSurplus >= 0
+                        ? AppColors.safeGreen
+                        : AppColors.overTerracotta,
                   ),
                   if (wf.totalEstimatedPending > 0) ...[
                     const Divider(height: 18),
@@ -468,6 +513,30 @@ class ReportsScreen extends ConsumerWidget {
                     spent: wf.p3.spent,
                     limit: wf.p3.budgetLimit,
                   ),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total Semua Anggaran',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${MoneyFormatter.formatIdr(wf.totalSpent)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primarySage,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  BudgetProgressBar(
+                    spent: wf.totalSpent,
+                    limit: wf.totalBudgeted,
+                  ),
                 ],
               ),
             ),
@@ -699,7 +768,9 @@ class _SavingFundTile extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Bulan ini: +${MoneyFormatter.formatIdr(fund.periodCollected)} setor • ${MoneyFormatter.formatIdr(fund.periodSpent)} terpakai',
+            'Bulan ini: +${MoneyFormatter.formatIdr(fund.periodCollected)} setor • ${MoneyFormatter.formatIdr(fund.periodSpent)} terpakai'
+            '${fund.category.monthlyLimit > 0 ? " • Rencana ${MoneyFormatter.formatIdr(fund.category.monthlyLimit)}/bln" : ""}'
+            '${fund.category.targetAmount > 0 ? " • Target ${MoneyFormatter.formatIdr(fund.category.targetAmount)}" : ""}',
             style: textTheme.labelSmall,
           ),
         ],

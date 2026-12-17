@@ -3148,6 +3148,14 @@ class $BudgetCategoriesTable extends BudgetCategories
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _targetAmountMeta =
+      const VerificationMeta('targetAmount');
+  @override
+  late final GeneratedColumn<int> targetAmount = GeneratedColumn<int>(
+      'target_amount', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
   static const VerificationMeta _categoryKindMeta =
       const VerificationMeta('categoryKind');
   @override
@@ -3211,6 +3219,7 @@ class $BudgetCategoriesTable extends BudgetCategories
         name,
         priority,
         monthlyLimit,
+        targetAmount,
         categoryKind,
         iconKey,
         sortOrder,
@@ -3259,6 +3268,12 @@ class $BudgetCategoriesTable extends BudgetCategories
           _monthlyLimitMeta,
           monthlyLimit.isAcceptableOrUnknown(
               data['monthly_limit']!, _monthlyLimitMeta));
+    }
+    if (data.containsKey('target_amount')) {
+      context.handle(
+          _targetAmountMeta,
+          targetAmount.isAcceptableOrUnknown(
+              data['target_amount']!, _targetAmountMeta));
     }
     if (data.containsKey('category_kind')) {
       context.handle(
@@ -3309,6 +3324,8 @@ class $BudgetCategoriesTable extends BudgetCategories
           .read(DriftSqlType.int, data['${effectivePrefix}priority'])!,
       monthlyLimit: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}monthly_limit'])!,
+      targetAmount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}target_amount'])!,
       categoryKind: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}category_kind'])!,
       iconKey: attachedDatabase.typeMapping
@@ -3338,6 +3355,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
   final String name;
   final int priority;
   final int monthlyLimit;
+  final int targetAmount;
   final String categoryKind;
   final String iconKey;
   final int sortOrder;
@@ -3351,6 +3369,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       required this.name,
       required this.priority,
       required this.monthlyLimit,
+      required this.targetAmount,
       required this.categoryKind,
       required this.iconKey,
       required this.sortOrder,
@@ -3366,6 +3385,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
     map['name'] = Variable<String>(name);
     map['priority'] = Variable<int>(priority);
     map['monthly_limit'] = Variable<int>(monthlyLimit);
+    map['target_amount'] = Variable<int>(targetAmount);
     map['category_kind'] = Variable<String>(categoryKind);
     map['icon_key'] = Variable<String>(iconKey);
     map['sort_order'] = Variable<int>(sortOrder);
@@ -3385,6 +3405,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       name: Value(name),
       priority: Value(priority),
       monthlyLimit: Value(monthlyLimit),
+      targetAmount: Value(targetAmount),
       categoryKind: Value(categoryKind),
       iconKey: Value(iconKey),
       sortOrder: Value(sortOrder),
@@ -3406,6 +3427,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       name: serializer.fromJson<String>(json['name']),
       priority: serializer.fromJson<int>(json['priority']),
       monthlyLimit: serializer.fromJson<int>(json['monthlyLimit']),
+      targetAmount: serializer.fromJson<int>(json['targetAmount']),
       categoryKind: serializer.fromJson<String>(json['categoryKind']),
       iconKey: serializer.fromJson<String>(json['iconKey']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
@@ -3424,6 +3446,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       'name': serializer.toJson<String>(name),
       'priority': serializer.toJson<int>(priority),
       'monthlyLimit': serializer.toJson<int>(monthlyLimit),
+      'targetAmount': serializer.toJson<int>(targetAmount),
       'categoryKind': serializer.toJson<String>(categoryKind),
       'iconKey': serializer.toJson<String>(iconKey),
       'sortOrder': serializer.toJson<int>(sortOrder),
@@ -3440,6 +3463,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           String? name,
           int? priority,
           int? monthlyLimit,
+          int? targetAmount,
           String? categoryKind,
           String? iconKey,
           int? sortOrder,
@@ -3453,6 +3477,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
         name: name ?? this.name,
         priority: priority ?? this.priority,
         monthlyLimit: monthlyLimit ?? this.monthlyLimit,
+        targetAmount: targetAmount ?? this.targetAmount,
         categoryKind: categoryKind ?? this.categoryKind,
         iconKey: iconKey ?? this.iconKey,
         sortOrder: sortOrder ?? this.sortOrder,
@@ -3471,6 +3496,9 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       monthlyLimit: data.monthlyLimit.present
           ? data.monthlyLimit.value
           : this.monthlyLimit,
+      targetAmount: data.targetAmount.present
+          ? data.targetAmount.value
+          : this.targetAmount,
       categoryKind: data.categoryKind.present
           ? data.categoryKind.value
           : this.categoryKind,
@@ -3491,6 +3519,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           ..write('name: $name, ')
           ..write('priority: $priority, ')
           ..write('monthlyLimit: $monthlyLimit, ')
+          ..write('targetAmount: $targetAmount, ')
           ..write('categoryKind: $categoryKind, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
@@ -3509,6 +3538,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
       name,
       priority,
       monthlyLimit,
+      targetAmount,
       categoryKind,
       iconKey,
       sortOrder,
@@ -3525,6 +3555,7 @@ class BudgetCategory extends DataClass implements Insertable<BudgetCategory> {
           other.name == this.name &&
           other.priority == this.priority &&
           other.monthlyLimit == this.monthlyLimit &&
+          other.targetAmount == this.targetAmount &&
           other.categoryKind == this.categoryKind &&
           other.iconKey == this.iconKey &&
           other.sortOrder == this.sortOrder &&
@@ -3540,6 +3571,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
   final Value<String> name;
   final Value<int> priority;
   final Value<int> monthlyLimit;
+  final Value<int> targetAmount;
   final Value<String> categoryKind;
   final Value<String> iconKey;
   final Value<int> sortOrder;
@@ -3554,6 +3586,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     this.name = const Value.absent(),
     this.priority = const Value.absent(),
     this.monthlyLimit = const Value.absent(),
+    this.targetAmount = const Value.absent(),
     this.categoryKind = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -3569,6 +3602,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     required String name,
     required int priority,
     this.monthlyLimit = const Value.absent(),
+    this.targetAmount = const Value.absent(),
     this.categoryKind = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -3587,6 +3621,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     Expression<String>? name,
     Expression<int>? priority,
     Expression<int>? monthlyLimit,
+    Expression<int>? targetAmount,
     Expression<String>? categoryKind,
     Expression<String>? iconKey,
     Expression<int>? sortOrder,
@@ -3602,6 +3637,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       if (name != null) 'name': name,
       if (priority != null) 'priority': priority,
       if (monthlyLimit != null) 'monthly_limit': monthlyLimit,
+      if (targetAmount != null) 'target_amount': targetAmount,
       if (categoryKind != null) 'category_kind': categoryKind,
       if (iconKey != null) 'icon_key': iconKey,
       if (sortOrder != null) 'sort_order': sortOrder,
@@ -3619,6 +3655,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       Value<String>? name,
       Value<int>? priority,
       Value<int>? monthlyLimit,
+      Value<int>? targetAmount,
       Value<String>? categoryKind,
       Value<String>? iconKey,
       Value<int>? sortOrder,
@@ -3633,6 +3670,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
       name: name ?? this.name,
       priority: priority ?? this.priority,
       monthlyLimit: monthlyLimit ?? this.monthlyLimit,
+      targetAmount: targetAmount ?? this.targetAmount,
       categoryKind: categoryKind ?? this.categoryKind,
       iconKey: iconKey ?? this.iconKey,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -3661,6 +3699,9 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
     }
     if (monthlyLimit.present) {
       map['monthly_limit'] = Variable<int>(monthlyLimit.value);
+    }
+    if (targetAmount.present) {
+      map['target_amount'] = Variable<int>(targetAmount.value);
     }
     if (categoryKind.present) {
       map['category_kind'] = Variable<String>(categoryKind.value);
@@ -3697,6 +3738,7 @@ class BudgetCategoriesCompanion extends UpdateCompanion<BudgetCategory> {
           ..write('name: $name, ')
           ..write('priority: $priority, ')
           ..write('monthlyLimit: $monthlyLimit, ')
+          ..write('targetAmount: $targetAmount, ')
           ..write('categoryKind: $categoryKind, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
@@ -8858,6 +8900,7 @@ typedef $$BudgetCategoriesTableCreateCompanionBuilder
   required String name,
   required int priority,
   Value<int> monthlyLimit,
+  Value<int> targetAmount,
   Value<String> categoryKind,
   Value<String> iconKey,
   Value<int> sortOrder,
@@ -8874,6 +8917,7 @@ typedef $$BudgetCategoriesTableUpdateCompanionBuilder
   Value<String> name,
   Value<int> priority,
   Value<int> monthlyLimit,
+  Value<int> targetAmount,
   Value<String> categoryKind,
   Value<String> iconKey,
   Value<int> sortOrder,
@@ -8907,6 +8951,9 @@ class $$BudgetCategoriesTableFilterComposer
 
   ColumnFilters<int> get monthlyLimit => $composableBuilder(
       column: $table.monthlyLimit, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get targetAmount => $composableBuilder(
+      column: $table.targetAmount, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get categoryKind => $composableBuilder(
       column: $table.categoryKind, builder: (column) => ColumnFilters(column));
@@ -8955,6 +9002,10 @@ class $$BudgetCategoriesTableOrderingComposer
       column: $table.monthlyLimit,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get targetAmount => $composableBuilder(
+      column: $table.targetAmount,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get categoryKind => $composableBuilder(
       column: $table.categoryKind,
       builder: (column) => ColumnOrderings(column));
@@ -9001,6 +9052,9 @@ class $$BudgetCategoriesTableAnnotationComposer
 
   GeneratedColumn<int> get monthlyLimit => $composableBuilder(
       column: $table.monthlyLimit, builder: (column) => column);
+
+  GeneratedColumn<int> get targetAmount => $composableBuilder(
+      column: $table.targetAmount, builder: (column) => column);
 
   GeneratedColumn<String> get categoryKind => $composableBuilder(
       column: $table.categoryKind, builder: (column) => column);
@@ -9056,6 +9110,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             Value<String> name = const Value.absent(),
             Value<int> priority = const Value.absent(),
             Value<int> monthlyLimit = const Value.absent(),
+            Value<int> targetAmount = const Value.absent(),
             Value<String> categoryKind = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
@@ -9071,6 +9126,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             name: name,
             priority: priority,
             monthlyLimit: monthlyLimit,
+            targetAmount: targetAmount,
             categoryKind: categoryKind,
             iconKey: iconKey,
             sortOrder: sortOrder,
@@ -9086,6 +9142,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             required String name,
             required int priority,
             Value<int> monthlyLimit = const Value.absent(),
+            Value<int> targetAmount = const Value.absent(),
             Value<String> categoryKind = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
@@ -9101,6 +9158,7 @@ class $$BudgetCategoriesTableTableManager extends RootTableManager<
             name: name,
             priority: priority,
             monthlyLimit: monthlyLimit,
+            targetAmount: targetAmount,
             categoryKind: categoryKind,
             iconKey: iconKey,
             sortOrder: sortOrder,

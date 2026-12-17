@@ -291,6 +291,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'name': c.name,
           'priority': c.priority,
           'monthly_limit': c.monthlyLimit,
+          'target_amount': c.targetAmount,
           'category_kind': c.categoryKind,
           'icon_key': c.iconKey,
           'sort_order': c.sortOrder,

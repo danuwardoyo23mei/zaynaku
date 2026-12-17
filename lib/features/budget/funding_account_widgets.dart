@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/money_formatter.dart';
 
 abstract final class FundingAccountStyle {
   static String typeLabel(String accountType) {
@@ -40,7 +41,7 @@ Future<void> showFundingAccountSheet(
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final purposeCtrl = TextEditingController(text: existing?.purpose ?? '');
   final balanceCtrl = TextEditingController(
-    text: existing != null ? '${existing.balance}' : '0',
+    text: existing != null ? MoneyFormatter.formatDigits(existing.balance) : '0',
   );
   var accountType = existing?.accountType ?? 'CASH';
 
@@ -133,7 +134,10 @@ Future<void> showFundingAccountSheet(
               const SizedBox(height: 12),
               TextField(
                 controller: balanceCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(signed: true),
+                inputFormatters: [
+                  ThousandsSeparatorInputFormatter(allowNegative: true),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Saldo Saat Ini (Rp)',
                   helperText: 'Otomatis bertambah saat pemasukan & berkurang saat pengeluaran',
@@ -144,10 +148,10 @@ Future<void> showFundingAccountSheet(
                 onPressed: () async {
                   final name = nameCtrl.text.trim();
                   if (name.isEmpty) return;
-                  final balance = int.tryParse(
-                        balanceCtrl.text.replaceAll(RegExp(r'[^0-9-]'), ''),
-                      ) ??
-                      0;
+                  final balance = MoneyFormatter.parseIdr(
+                    balanceCtrl.text,
+                    allowNegative: true,
+                  );
                   await ref
                       .read(appDatabaseProvider)
                       .financeDao

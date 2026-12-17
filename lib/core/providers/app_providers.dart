@@ -153,6 +153,22 @@ final savingFundsProvider = StreamProvider<List<SavingFundView>>((ref) {
       );
 });
 
+final unlinkedExpenseTotalProvider = StreamProvider<int>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  final household = ref.watch(activeHouseholdProvider).valueOrNull;
+  final periodMonth = ref.watch(currentPeriodMonthProvider);
+  final (start, endExclusive) = PeriodHelper.periodRange(
+    periodMonth,
+    monthStartDay: household?.monthStartDay ?? 1,
+  );
+  return ref.watch(appDatabaseProvider).financeDao.watchUnlinkedExpenseTotal(
+        householdId: householdId,
+        periodStart: start,
+        periodEndExclusive: endExclusive,
+      );
+});
+
 final recentTransactionsProvider =
     StreamProvider<List<TransactionWithCategory>>((ref) {
   final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
@@ -231,9 +247,13 @@ final waterfallSummaryProvider = Provider<WaterfallSummary>((ref) {
   final incomes = ref.watch(incomeEntriesProvider).valueOrNull ?? const [];
   final categories =
       ref.watch(categorySpendingProvider).valueOrNull ?? const [];
+  final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
+  final unlinkedSpent = ref.watch(unlinkedExpenseTotalProvider).valueOrNull ?? 0;
   return WaterfallCalculator.compute(
     incomes: incomes,
     categories: categories,
+    accounts: accounts,
+    unlinkedSpent: unlinkedSpent,
   );
 });
 
@@ -244,6 +264,8 @@ final monthlyReportProvider = Provider<MonthlyReportData>((ref) {
       ref.watch(categorySpendingProvider).valueOrNull ?? const [];
   final unpaidBills = ref.watch(unpaidBillsProvider).valueOrNull ?? const [];
   final savingFunds = ref.watch(savingFundsProvider).valueOrNull ?? const [];
+  final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
+  final unlinkedSpent = ref.watch(unlinkedExpenseTotalProvider).valueOrNull ?? 0;
 
   return MonthlyReportCalculator.build(
     periodMonth: periodMonth,
@@ -251,6 +273,8 @@ final monthlyReportProvider = Provider<MonthlyReportData>((ref) {
     categories: categories,
     unpaidBills: unpaidBills,
     savingFunds: savingFunds,
+    accounts: accounts,
+    unlinkedSpent: unlinkedSpent,
   );
 });
 

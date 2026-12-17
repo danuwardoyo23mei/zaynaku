@@ -1,0 +1,366 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:zaynaku/core/database/app_database.dart';
+import 'package:zaynaku/core/utils/money_formatter.dart';
+import 'package:zaynaku/core/utils/period_helper.dart';
+import 'package:zaynaku/core/widgets/searchable_dropdown_field.dart';
+import 'package:zaynaku/features/budget/domain/waterfall_calculator.dart';
+import 'package:zaynaku/features/reports/domain/monthly_report_calculator.dart';
+
+void main() {
+  late AppDatabase db;
+
+  setUpAll(() async {
+    await initializeDateFormatting('id_ID');
+  });
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('ThousandsSeparatorInputFormatter groups digits with dots and parses back cleanly', () {
+    final formatter = ThousandsSeparatorInputFormatter();
+
+    final step1 = formatter.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(
+        text: '1000000',
+        selection: TextSelection.collapsed(offset: 7),
+      ),
+    );
+    expect(step1.text, '1.000.000');
+    expect(step1.selection.baseOffset, 9);
+    expect(MoneyFormatter.parseIdr(step1.text), 1000000);
+
+    // Editing in the middle preserves cursor position accurately
+    final step2 = formatter.formatEditUpdate(
+      step1,
+      const TextEditingValue(
+        text: '1.5000.000',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    expect(step2.text, '15.000.000');
+    expect(step2.selection.baseOffset, 2);
+
+    // Negative support
+    final negFormatter = ThousandsSeparatorInputFormatter(allowNegative: true);
+    final neg = negFormatter.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(
+        text: '-250000',
+        selection: TextSelection.collapsed(offset: 7),
+      ),
+    );
+    expect(neg.text, '-250.000');
+    expect(MoneyFormatter.parseIdr(neg.text, allowNegative: true), -250000);
+    expect(MoneyFormatter.formatDigits(1250000), '1.250.000');
+  });
+
+  testWidgets('SearchableDropdownField filters options while typing and updates selection', (tester) async {
+    String? selected = '1';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Padding(
+              padding: const EdgeInsets.all(16),
+              child: SearchableDropdownField<String>(
+                label: 'Pos Anggaran',
+                selectedValue: selected,
+                options: const [
+                  SearchableDropdownOption(
+                    value: '1',
+                    label: 'P1 • Belanja Dapur',
+                    searchTerms: 'dapur sayur',
+                  ),
+                  SearchableDropdownOption(
+                    value: '2',
+                    label: 'P1 • Listrik PLN',
+                    searchTerms: 'listrik token',
+                  ),
+                  SearchableDropdownOption(
+                    value: '3',
+                    label: 'P2 • Dana Pendidikan',
+                    searchTerms: 'sekolah anak',
+                  ),
+                ],
+                onChanged: (v) => setState(() => selected = v),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('P1 • Belanja Dapur'), findsOneWidget);
+
+    // Tap field to open & type "listrik"
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+
+    expect(find.text('P1 • Listrik PLN'), findsOneWidget);
+    expect(find.text('P2 • Dana Pendidikan'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'listrik');
+    await tester.pumpAndSettle();
+
+    expect(find.text('P1 • Listrik PLN'), findsOneWidget);
+    expect(find.text('P2 • Dana Pendidikan'), findsNothing);
+
+    await tester.tap(find.text('P1 • Listrik PLN'));
+    await tester.pumpAndSettle();
+
+    expect(selected, '2');
+    expect(find.text('P1 • Listrik PLN'), findsOneWidget);
+  });
+
+  test('deleteBudgetCategory soft-deletes category, enqueues outbox, and keeps transactions intact', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+
+    final catId = await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Pos Sementara',
+      priority: 3,
+      monthlyLimit: 300000,
+    );
+
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 50000,
+      categoryId: catId,
+      note: 'Jajan test',
+    );
+
+    var cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    expect(cats.any((c) => c.id == catId), isTrue);
+
+    await db.financeDao.deleteBudgetCategory(catId);
+
+    cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    expect(cats.any((c) => c.id == catId), isFalse);
+
+    final spending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    expect(spending.any((s) => s.category.id == catId), isFalse);
+
+    final outbox = await db.financeDao.getPendingOutboxBatch(limit: 50);
+    expect(
+      outbox.any(
+        (o) =>
+            o.entityType == 'budget_categories' &&
+            o.entityId == catId &&
+            o.operation == 'DELETE',
+      ),
+      isTrue,
+    );
+
+    final allTxs = await db.financeDao.watchAllTransactions(householdId: hhId).first;
+    expect(allTxs.any((t) => t.transaction.note == 'Jajan test'), isTrue);
+  });
+
+  test('Waterfall & MonthlyReport include FundingAccount initial balances without double-counting', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+
+    // User starts using app with existing balance: Bank 10jt, Tunai 1jt (Total 11jt)
+    await db.financeDao.upsertFundingAccount(
+      id: bank.id,
+      householdId: hhId,
+      name: bank.name,
+      accountType: bank.accountType,
+      balance: 10000000,
+    );
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: cash.name,
+      accountType: cash.accountType,
+      balance: 1000000,
+    );
+
+    // Spend 500rb from Tunai (Tunai becomes 500rb, Total Kantong Dana = 10.5jt)
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 500000,
+      categoryId: cats.first.id,
+      accountId: cash.id,
+      note: 'Belanja awal',
+    );
+
+    // Receive Gaji 4jt into Bank (Bank becomes 14jt, Total Kantong Dana = 14.5jt)
+    await db.financeDao.addIncomeEntry(
+      householdId: hhId,
+      title: 'Gaji Pokok',
+      incomeType: 'FIXED',
+      periodMonth: period,
+      amount: 4000000,
+      isReceived: true,
+      accountId: bank.id,
+    );
+
+    final latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final incomes = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    final catSpending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final unlinkedSpent = await db.financeDao
+        .watchUnlinkedExpenseTotal(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+
+    final report = MonthlyReportCalculator.build(
+      periodMonth: period,
+      incomes: incomes,
+      categories: catSpending,
+      unpaidBills: const [],
+      accounts: latestAccounts,
+      unlinkedSpent: unlinkedSpent,
+    );
+
+    expect(report.waterfall.totalFundingBalance, 14500000);
+    expect(report.waterfall.totalReceivedIncome, 4000000);
+    expect(report.waterfall.totalSpent, 500000);
+    expect(report.netCashflow, 3500000);
+    // Must reflect 14.5jt (not 3.5jt and not 14.5jt + 3.5jt = 18jt)
+    expect(report.waterfall.safeToSpend, 14500000);
+    expect(report.availableCashBeforeBills, 14500000);
+    expect(report.safeBalanceAfterUnpaidBills, 14500000);
+  });
+
+  test('Saving fund and installment budgets count monthly plan in totals and cashflow, not long-term target', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+
+    // Clear default categories so totals are exact and easy to assert
+    final defaults = await db.financeDao.watchBudgetCategories(hhId).first;
+    for (final c in defaults) {
+      await db.financeDao.deleteBudgetCategory(c.id);
+    }
+
+    // P1: Rutin 2jt + Cicilan 1.5jt/bln (Target lunas 30jt)
+    await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Belanja Dapur',
+      priority: 1,
+      monthlyLimit: 2000000,
+      categoryKind: 'EXPENSE',
+    );
+    await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Cicilan Motor',
+      priority: 1,
+      monthlyLimit: 1500000,
+      targetAmount: 30000000,
+      categoryKind: 'INSTALLMENT',
+    );
+
+    // P2: Tabungan Pendidikan 1jt/bln (Target tabungan 50jt)
+    final savingId = await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Dana Pendidikan',
+      priority: 2,
+      monthlyLimit: 1000000,
+      targetAmount: 50000000,
+      categoryKind: 'SAVING_FUND',
+    );
+
+    // P3: Hiburan 500rb
+    await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Hiburan',
+      priority: 3,
+      monthlyLimit: 500000,
+      categoryKind: 'EXPENSE',
+    );
+
+    // Fixed income 6jt received into Bank
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+    await db.financeDao.addIncomeEntry(
+      householdId: hhId,
+      title: 'Gaji',
+      incomeType: 'FIXED',
+      periodMonth: period,
+      amount: 6000000,
+      isReceived: true,
+      accountId: bank.id,
+    );
+
+    // Deposit 400rb into Dana Pendidikan (deducted from Bank)
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'SAVING_IN',
+      amount: 400000,
+      categoryId: savingId,
+      accountId: bank.id,
+      deductFromAccountOnSaving: true,
+      note: 'Setor bulanan',
+    );
+
+    final latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final incomes = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    final catSpending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+
+    final report = MonthlyReportCalculator.build(
+      periodMonth: period,
+      incomes: incomes,
+      categories: catSpending,
+      unpaidBills: const [],
+      accounts: latestAccounts,
+    );
+
+    // P1 = 3.5jt, P2 = 1jt, P3 = 500rb, Total = 5jt (NOT 80jt!)
+    expect(report.waterfall.p1.budgetLimit, 3500000);
+    expect(report.waterfall.p2.budgetLimit, 1000000);
+    expect(report.waterfall.p3.budgetLimit, 500000);
+    expect(report.waterfall.totalBudgeted, 5000000);
+    expect(report.waterfall.safetyStatus, WaterfallSafetyStatus.safe);
+    expect(report.plannedCashflowSurplus, 1000000); // 6jt - 5jt
+
+    // Saving fund realization for the month is 400rb, leaving 600rb remaining in P2 commitment
+    final savingView =
+        catSpending.firstWhere((c) => c.category.id == savingId);
+    expect(savingView.savedInPeriod, 400000);
+    expect(savingView.category.targetAmount, 50000000);
+
+    // Remaining commitment: Dapur 2jt + Cicilan 1.5jt + Pendidikan (1jt - 400rb = 600rb) + Hiburan 500rb = 4.6jt
+    // Bank balance: 6jt - 400rb = 5.6jt; freeCash = 5.6jt - 4.6jt = 1jt!
+    expect(report.remainingBudgetCommitment, 4600000);
+    expect(report.freeCash, 1000000);
+  });
+}

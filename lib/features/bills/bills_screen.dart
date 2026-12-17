@@ -7,6 +7,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
 import '../../core/widgets/money_text.dart';
+import '../../core/widgets/searchable_dropdown_field.dart';
 import '../transactions/quick_input_sheet.dart';
 
 class BillsScreen extends ConsumerWidget {
@@ -246,6 +247,7 @@ class BillsScreen extends ConsumerWidget {
                 TextField(
                   controller: amountController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: InputDecoration(
                     labelText: billKind == 'INSTALLMENT'
                         ? 'Nominal Angsuran Per Periode (Rp)'
@@ -257,6 +259,7 @@ class BillsScreen extends ConsumerWidget {
                   TextField(
                     controller: totalPayoffController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
                     decoration: const InputDecoration(
                       labelText: 'Nominal Lunas / Total Kewajiban (Rp)',
                       helperText:
@@ -267,6 +270,7 @@ class BillsScreen extends ConsumerWidget {
                   TextField(
                     controller: initialPaidController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
                     decoration: const InputDecoration(
                       labelText: 'Sudah Dibayar Sebelumnya (Rp)',
                     ),
@@ -354,18 +358,16 @@ class BillsScreen extends ConsumerWidget {
                   },
                 ),
                 if (categories.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCategoryId,
-                    decoration: const InputDecoration(
-                      labelText: 'Kategori Anggaran',
-                    ),
-                    items: categories
+                  SearchableDropdownField<String>(
+                    label: 'Kategori Anggaran',
+                    prefixIcon: Icons.category_outlined,
+                    selectedValue: selectedCategoryId,
+                    options: categories
                         .map(
-                          (c) => DropdownMenuItem(
+                          (c) => SearchableDropdownOption<String>(
                             value: c.category.id,
-                            child: Text(
-                              'P${c.category.priority} • ${c.category.name}',
-                            ),
+                            label: 'P${c.category.priority} • ${c.category.name}',
+                            searchTerms: c.category.name,
                           ),
                         )
                         .toList(),
@@ -376,33 +378,19 @@ class BillsScreen extends ConsumerWidget {
                 FilledButton(
                   onPressed: () async {
                     final title = titleController.text.trim();
-                    final amount = int.tryParse(
-                          amountController.text.replaceAll(
-                            RegExp(r'[^0-9]'),
-                            '',
-                          ),
-                        ) ??
-                        0;
+                    final amount = MoneyFormatter.parseIdr(amountController.text);
                     if (title.isEmpty || amount <= 0) return;
 
                     int? payoffAmount;
                     var initialPaid = 0;
                     if (billKind == 'INSTALLMENT') {
-                      final parsedPayoff = int.tryParse(
-                            totalPayoffController.text.replaceAll(
-                              RegExp(r'[^0-9]'),
-                              '',
-                            ),
-                          ) ??
-                          0;
+                      final parsedPayoff = MoneyFormatter.parseIdr(
+                        totalPayoffController.text,
+                      );
                       payoffAmount = parsedPayoff > 0 ? parsedPayoff : amount;
-                      initialPaid = int.tryParse(
-                            initialPaidController.text.replaceAll(
-                              RegExp(r'[^0-9]'),
-                              '',
-                            ),
-                          ) ??
-                          0;
+                      initialPaid = MoneyFormatter.parseIdr(
+                        initialPaidController.text,
+                      );
                     }
 
                     final created = await ref

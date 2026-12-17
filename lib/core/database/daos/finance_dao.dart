@@ -11,10 +11,12 @@ class CategorySpendingView {
   const CategorySpendingView({
     required this.category,
     required this.spent,
+    this.savedInPeriod = 0,
   });
 
   final BudgetCategory category;
   final int spent;
+  final int savedInPeriod;
 }
 
 class SavingFundView {
@@ -667,7 +669,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         .watch();
   }
 
-  /// Reactive SQL join computing spent amount per budget category in the period.
+  /// Reactive SQL join computing spent & saving deposit amounts per budget category in the period.
   Stream<List<CategorySpendingView>> watchCategorySpendingLive({
     required String householdId,
     required DateTime periodStart,
@@ -681,6 +683,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         bc.name AS bc_name,
         bc.priority AS bc_priority,
         bc.monthly_limit AS bc_monthly_limit,
+        bc.target_amount AS bc_target_amount,
         bc.category_kind AS bc_category_kind,
         bc.icon_key AS bc_icon_key,
         bc.sort_order AS bc_sort_order,
@@ -688,12 +691,13 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         bc.created_at AS bc_created_at,
         bc.updated_at AS bc_updated_at,
         bc.deleted_at AS bc_deleted_at,
-        COALESCE(SUM(t.amount), 0) AS total_spent
+        COALESCE(SUM(CASE WHEN t.tx_type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS total_spent,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'SAVING_IN' THEN t.amount ELSE 0 END), 0) AS total_saved
       FROM budget_categories bc
       LEFT JOIN transactions t
         ON t.category_id = bc.id
         AND t.household_id = bc.household_id
-        AND t.tx_type = 'EXPENSE'
+        AND t.tx_type IN ('EXPENSE', 'SAVING_IN')
         AND t.deleted_at IS NULL
         AND t.occurred_at >= ?
         AND t.occurred_at < ?
@@ -717,9 +721,38 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             return CategorySpendingView(
               category: category,
               spent: row.read<int>('total_spent'),
+              savedInPeriod: row.read<int>('total_saved'),
             );
           }).toList(),
         );
+  }
+
+  /// Watches period EXPENSE transactions that are not linked to any FundingAccount.
+  Stream<int> watchUnlinkedExpenseTotal({
+    required String householdId,
+    required DateTime periodStart,
+    required DateTime periodEndExclusive,
+  }) {
+    final query = customSelect(
+      '''
+      SELECT COALESCE(SUM(amount), 0) AS total
+      FROM transactions
+      WHERE household_id = ?
+        AND tx_type = 'EXPENSE'
+        AND deleted_at IS NULL
+        AND occurred_at >= ?
+        AND occurred_at < ?
+        AND (account_id IS NULL OR account_id = '')
+      ''',
+      variables: [
+        Variable.withString(householdId),
+        Variable.withDateTime(periodStart.toUtc()),
+        Variable.withDateTime(periodEndExclusive.toUtc()),
+      ],
+      readsFrom: {transactions},
+    );
+
+    return query.watchSingle().map((row) => row.read<int>('total'));
   }
 
   /// Monitors cumulative collected vs spent for SAVING_FUND categories (Tabungan, Dana Pendidikan, dll).
@@ -739,6 +772,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         bc.name AS bc_name,
         bc.priority AS bc_priority,
         bc.monthly_limit AS bc_monthly_limit,
+        bc.target_amount AS bc_target_amount,
         bc.category_kind AS bc_category_kind,
         bc.icon_key AS bc_icon_key,
         bc.sort_order AS bc_sort_order,
@@ -792,6 +826,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
       name: row.read<String>('bc_name'),
       priority: row.read<int>('bc_priority'),
       monthlyLimit: row.read<int>('bc_monthly_limit'),
+      targetAmount: row.read<int>('bc_target_amount'),
       categoryKind: row.read<String>('bc_category_kind'),
       iconKey: row.read<String>('bc_icon_key'),
       sortOrder: row.read<int>('bc_sort_order'),
@@ -808,6 +843,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
     required String name,
     required int priority,
     required int monthlyLimit,
+    int targetAmount = 0,
     String categoryKind = 'EXPENSE',
     String iconKey = 'wallet',
   }) async {
@@ -827,6 +863,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             name: name.trim(),
             priority: priority.clamp(1, 3),
             monthlyLimit: Value(monthlyLimit),
+            targetAmount: Value(targetAmount),
             categoryKind: Value(categoryKind),
             iconKey: Value(iconKey),
             sortOrder: const Value(99),
@@ -842,6 +879,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
             name: Value(name.trim()),
             priority: Value(priority.clamp(1, 3)),
             monthlyLimit: Value(monthlyLimit),
+            targetAmount: Value(targetAmount),
             categoryKind: Value(categoryKind),
             iconKey: Value(iconKey),
             updatedAt: Value(now),
@@ -860,6 +898,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'name': name.trim(),
           'priority': priority.clamp(1, 3),
           'monthly_limit': monthlyLimit,
+          'target_amount': targetAmount,
           'category_kind': categoryKind,
           'icon_key': iconKey,
           'sort_order': nextSortOrder,
@@ -870,6 +909,31 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
     });
 
     return targetId;
+  }
+
+  Future<void> deleteBudgetCategory(String categoryId) async {
+    final now = DateTime.now().toUtc();
+    await transaction(() async {
+      await (update(budgetCategories)..where((t) => t.id.equals(categoryId)))
+          .write(
+        BudgetCategoriesCompanion(
+          isActive: const Value(false),
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+      await _enqueueOutbox(
+        entityType: 'budget_categories',
+        entityId: categoryId,
+        operation: 'DELETE',
+        payload: {
+          'id': categoryId,
+          'is_active': false,
+          'deleted_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    });
   }
 
   // =========================================================================

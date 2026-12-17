@@ -9,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
+import '../../core/widgets/searchable_dropdown_field.dart';
 import '../budget/funding_account_widgets.dart';
 import 'receipt_helper.dart';
 
@@ -318,7 +319,7 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                 ],
               ),
 
-              // Funding Account Selector
+              // Funding Account Selector (Type-to-filter Dropdown)
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Row(
@@ -326,10 +327,10 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                   children: [
                     Text(
                       switch (_txType) {
-                        'INCOME' => 'Masuk ke Sumber Dana:',
-                        'TRANSFER' => 'Dari Sumber Dana:',
-                        'SAVING_IN' => 'Ambil dari Sumber Dana (opsional):',
-                        _ => 'Bayar dari Sumber Dana:',
+                        'INCOME' => 'Masuk ke Sumber Dana',
+                        'TRANSFER' => 'Dari Sumber Dana',
+                        'SAVING_IN' => 'Ambil dari Sumber Dana (opsional)',
+                        _ => 'Bayar dari Sumber Dana',
                       },
                       style: textTheme.labelMedium,
                     ),
@@ -360,98 +361,95 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                   ),
                 if (_txType != 'SAVING_IN' || _deductAccountOnSaving) ...[
                   const SizedBox(height: 6),
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: accounts.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final acc = accounts[idx];
-                        final selected = acc.id == _selectedAccountId;
-                        final color =
-                            FundingAccountStyle.typeColor(acc.accountType);
-                        return ChoiceChip(
-                          selected: selected,
-                          avatar: Icon(
-                            FundingAccountStyle.typeIcon(acc.accountType),
-                            size: 16,
-                            color: color,
-                          ),
-                          label: Text(
+                  SearchableDropdownField<String>(
+                    label: switch (_txType) {
+                      'INCOME' => 'Sumber Dana Tujuan',
+                      'TRANSFER' => 'Dari Sumber Dana',
+                      'SAVING_IN' => 'Potong dari Sumber Dana',
+                      _ => 'Sumber Dana Pembayaran',
+                    },
+                    hintText: 'Ketik nama bank / dompet...',
+                    selectedValue: _selectedAccountId,
+                    options: accounts.map((acc) {
+                      final color =
+                          FundingAccountStyle.typeColor(acc.accountType);
+                      return SearchableDropdownOption<String>(
+                        value: acc.id,
+                        label:
                             '${acc.name} (${MoneyFormatter.formatIdr(acc.balance)})',
-                          ),
-                          selectedColor: color.withValues(alpha: 0.18),
-                          onSelected: (_) =>
-                              setState(() => _selectedAccountId = acc.id),
-                        );
-                      },
-                    ),
+                        subtitle: [
+                          FundingAccountStyle.typeLabel(acc.accountType),
+                          if (acc.purpose.isNotEmpty) acc.purpose,
+                        ].join(' • '),
+                        leading: Icon(
+                          FundingAccountStyle.typeIcon(acc.accountType),
+                          size: 18,
+                          color: color,
+                        ),
+                        searchTerms:
+                            '${acc.name} ${FundingAccountStyle.typeLabel(acc.accountType)} ${acc.purpose}',
+                      );
+                    }).toList(),
+                    onChanged: (v) => setState(() => _selectedAccountId = v),
                   ),
                 ],
                 if (_txType == 'TRANSFER') ...[
-                  const SizedBox(height: 8),
-                  Text('Pindah ke Sumber Dana:', style: textTheme.labelMedium),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: accounts.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final acc = accounts[idx];
-                        final selected = acc.id == _selectedToAccountId;
-                        final color =
-                            FundingAccountStyle.typeColor(acc.accountType);
-                        return ChoiceChip(
-                          selected: selected,
-                          avatar: Icon(
-                            FundingAccountStyle.typeIcon(acc.accountType),
-                            size: 16,
-                            color: color,
-                          ),
-                          label: Text(acc.name),
-                          selectedColor: color.withValues(alpha: 0.18),
-                          onSelected: (_) =>
-                              setState(() => _selectedToAccountId = acc.id),
-                        );
-                      },
-                    ),
+                  const SizedBox(height: 10),
+                  SearchableDropdownField<String>(
+                    label: 'Pindah ke Sumber Dana',
+                    hintText: 'Ketik tujuan pindah dana...',
+                    selectedValue: _selectedToAccountId,
+                    options: accounts.map((acc) {
+                      final color =
+                          FundingAccountStyle.typeColor(acc.accountType);
+                      return SearchableDropdownOption<String>(
+                        value: acc.id,
+                        label:
+                            '${acc.name} (${MoneyFormatter.formatIdr(acc.balance)})',
+                        subtitle:
+                            FundingAccountStyle.typeLabel(acc.accountType),
+                        leading: Icon(
+                          FundingAccountStyle.typeIcon(acc.accountType),
+                          size: 18,
+                          color: color,
+                        ),
+                        searchTerms:
+                            '${acc.name} ${FundingAccountStyle.typeLabel(acc.accountType)} ${acc.purpose}',
+                      );
+                    }).toList(),
+                    onChanged: (v) => setState(() => _selectedToAccountId = v),
                   ),
                 ],
               ],
 
-              // Budget Category / Saving Fund Selector
+              // Budget Category / Saving Fund Selector (Type-to-filter Dropdown)
               if ((_txType == 'EXPENSE' || _txType == 'SAVING_IN') &&
                   selectableCategories.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _txType == 'SAVING_IN'
-                      ? 'Tujuan Dana Tabungan:'
-                      : 'Pos Anggaran:',
-                  style: textTheme.labelMedium,
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: selectableCategories.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (_, index) {
-                      final cat = selectableCategories[index].category;
-                      final selected = cat.id == _selectedCategoryId;
-                      final tier = BudgetPriority.fromLevel(cat.priority);
-                      return ChoiceChip(
-                        selected: selected,
-                        label: Text('P${tier.level} • ${cat.name}'),
-                        selectedColor: tier.color.withValues(alpha: 0.18),
-                        onSelected: (_) =>
-                            setState(() => _selectedCategoryId = cat.id),
-                      );
-                    },
-                  ),
+                SearchableDropdownField<String>(
+                  label: _txType == 'SAVING_IN'
+                      ? 'Tujuan Dana Tabungan'
+                      : 'Pos Anggaran',
+                  hintText: 'Ketik nama pos anggaran...',
+                  selectedValue: _selectedCategoryId,
+                  options: selectableCategories.map((item) {
+                    final cat = item.category;
+                    final tier = BudgetPriority.fromLevel(cat.priority);
+                    final kindLabel = switch (cat.categoryKind) {
+                      'SAVING_FUND' => 'Tabungan',
+                      'INSTALLMENT' => 'Cicilan',
+                      _ => 'Rutin',
+                    };
+                    return SearchableDropdownOption<String>(
+                      value: cat.id,
+                      label: 'P${tier.level} • ${cat.name}',
+                      subtitle:
+                          '$kindLabel • Rencana ${MoneyFormatter.formatIdr(cat.monthlyLimit)}/bln',
+                      leading: PriorityBadge(priority: tier, compact: true),
+                      searchTerms: '${cat.name} P${tier.level} $kindLabel',
+                    );
+                  }).toList(),
+                  onChanged: (v) => setState(() => _selectedCategoryId = v),
                 ),
               ],
 

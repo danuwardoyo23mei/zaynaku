@@ -115,8 +115,9 @@ class BudgetCategories extends Table {
   TextColumn get name => text()();
   IntColumn get priority => integer()(); // 1, 2, 3
   IntColumn get monthlyLimit => integer().withDefault(const Constant(0))();
+  IntColumn get targetAmount => integer().withDefault(const Constant(0))();
   TextColumn get categoryKind =>
-      text().withDefault(const Constant('EXPENSE'))(); // EXPENSE | SAVING_FUND
+      text().withDefault(const Constant('EXPENSE'))(); // EXPENSE | SAVING_FUND | INSTALLMENT
   TextColumn get iconKey => text().withDefault(const Constant('wallet'))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -263,7 +264,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -284,6 +285,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await m.createTable(assetHoldings);
+          }
+          if (from < 4) {
+            await m.addColumn(budgetCategories, budgetCategories.targetAmount);
           }
         },
       );

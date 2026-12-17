@@ -169,7 +169,7 @@ class HomeScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        'Sisa Saldo Aman Bulan Ini',
+                        'Sisa Saldo Aman Saat Ini',
                         style: textTheme.labelMedium?.copyWith(
                           color: Colors.white,
                         ),
@@ -197,15 +197,15 @@ class HomeScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _HeroMiniStat(
-                        label: 'Pemasukan Pasti',
-                        amount: summary.fixedReceived,
+                        label: 'Saldo Kantong Dana',
+                        amount: summary.totalFundingBalance,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: _HeroMiniStat(
-                        label: 'Tambahan Masuk',
-                        amount: summary.variableReceived,
+                        label: 'Pemasukan Bulan Ini',
+                        amount: summary.totalReceivedIncome,
                       ),
                     ),
                   ],
@@ -272,7 +272,34 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySageSoft.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Saldo Kantong Dana',
+                          style: textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        MoneyText(
+                          amount: summary.totalFundingBalance,
+                          color: AppColors.primarySage,
+                          style: textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -301,6 +328,26 @@ class HomeScreen extends ConsumerWidget {
                             categories,
                           ),
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Arus Kas Bulan Ini (Masuk − Keluar)',
+                        style: textTheme.bodySmall,
+                      ),
+                      MoneyText(
+                        amount: summary.monthlyNetCashflow,
+                        signed: true,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        color: summary.monthlyNetCashflow >= 0
+                            ? AppColors.safeGreen
+                            : AppColors.overTerracotta,
                       ),
                     ],
                   ),
@@ -561,6 +608,43 @@ class HomeScreen extends ConsumerWidget {
                     priority: BudgetPriority.p3,
                     spent: summary.p3.spent,
                     limit: summary.p3.budgetLimit,
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total Semua Anggaran',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          MoneyText(
+                            amount: summary.totalSpent,
+                            style: textTheme.bodySmall,
+                            color: summary.totalBudgeted > 0 &&
+                                    summary.totalSpent > summary.totalBudgeted
+                                ? AppColors.overTerracotta
+                                : null,
+                          ),
+                          Text(' / ', style: textTheme.bodySmall),
+                          MoneyText(
+                            amount: summary.totalBudgeted,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                            color: AppColors.primarySage,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  BudgetProgressBar(
+                    spent: summary.totalSpent,
+                    limit: summary.totalBudgeted,
                   ),
                 ],
               ),

@@ -644,6 +644,7 @@ class SyncService {
             name: r['name'] as String,
             priority: (r['priority'] as num).toInt(),
             monthlyLimit: Value((r['monthly_limit'] as num).toInt()),
+            targetAmount: Value((r['target_amount'] as num?)?.toInt() ?? 0),
             categoryKind: Value((r['category_kind'] as String?) ?? 'EXPENSE'),
             iconKey: Value((r['icon_key'] as String?) ?? 'wallet'),
             sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),

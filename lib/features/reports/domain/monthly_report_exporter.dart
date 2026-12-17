@@ -16,14 +16,23 @@ abstract final class MonthlyReportExporter {
     final buf = StringBuffer()
       ..writeln('*Laporan Keuangan $householdName — $periodLabel*')
       ..writeln('')
+      ..writeln('Total Saldo Kantong Dana: ${MoneyFormatter.formatIdr(wf.totalFundingBalance)}')
       ..writeln('Pemasukan Pasti (Masuk): ${MoneyFormatter.formatIdr(wf.fixedReceived)}')
       ..writeln('Pemasukan Tambahan (Masuk): ${MoneyFormatter.formatIdr(wf.variableReceived)}')
-      ..writeln('Total Pemasukan: ${MoneyFormatter.formatIdr(wf.totalReceivedIncome)}')
+      ..writeln('Total Pemasukan Bulan Ini: ${MoneyFormatter.formatIdr(wf.totalReceivedIncome)}')
       ..writeln('Pengeluaran Tertunaikan: ${MoneyFormatter.formatIdr(wf.totalSpent)}')
+      ..writeln('Total Saldo Tersedia: ${MoneyFormatter.formatIdr(report.availableCashBeforeBills)}')
       ..writeln('Tagihan Belum Tertunaikan: ${MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)}')
       ..writeln('Uang Bersih (Setelah Kewajiban): ${MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)}')
-      ..writeln('Cadangan Sisa Anggaran: ${MoneyFormatter.formatIdr(report.remainingBudgetCommitment)}')
+      ..writeln('Cadangan Sisa Anggaran Bulanan: ${MoneyFormatter.formatIdr(report.remainingBudgetCommitment)}')
       ..writeln('*Uang Bebas (Siap Alokasi): ${MoneyFormatter.formatSignedIdr(report.freeCash)}*')
+      ..writeln('')
+      ..writeln('Rencana Anggaran Bulanan:')
+      ..writeln('- P1 (Wajib): ${MoneyFormatter.formatIdr(wf.p1.budgetLimit)}')
+      ..writeln('- P2 (Penting): ${MoneyFormatter.formatIdr(wf.p2.budgetLimit)}')
+      ..writeln('- P3 (Fleksibel): ${MoneyFormatter.formatIdr(wf.p3.budgetLimit)}')
+      ..writeln('- Total Semua Anggaran: ${MoneyFormatter.formatIdr(wf.totalBudgeted)}')
+      ..writeln('- Proyeksi Sisa Rencana Arus Kas: ${MoneyFormatter.formatSignedIdr(report.plannedCashflowSurplus)}')
       ..writeln('');
 
     if (report.savingFunds.isNotEmpty) {
@@ -90,14 +99,17 @@ abstract final class MonthlyReportExporter {
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
+          _pdfRow('Total Saldo Kantong Dana', MoneyFormatter.formatIdr(wf.totalFundingBalance)),
           _pdfRow('Pemasukan Pasti (Terealisasi)', MoneyFormatter.formatIdr(wf.fixedReceived)),
           _pdfRow('Pemasukan Tambahan (Terealisasi)', MoneyFormatter.formatIdr(wf.variableReceived)),
-          _pdfRow('Total Pemasukan', MoneyFormatter.formatIdr(wf.totalReceivedIncome)),
+          _pdfRow('Total Pemasukan Bulan Ini', MoneyFormatter.formatIdr(wf.totalReceivedIncome)),
           _pdfRow('Pengeluaran Tertunaikan', MoneyFormatter.formatIdr(wf.totalSpent)),
+          _pdfRow('Total Saldo Tersedia', MoneyFormatter.formatIdr(report.availableCashBeforeBills)),
           _pdfRow('Tagihan Belum Tertunaikan', MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)),
           _pdfRow('Uang Bersih (Setelah Kewajiban)', MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)),
-          _pdfRow('Cadangan Sisa Anggaran', MoneyFormatter.formatIdr(report.remainingBudgetCommitment)),
+          _pdfRow('Cadangan Sisa Anggaran Bulanan', MoneyFormatter.formatIdr(report.remainingBudgetCommitment)),
           _pdfRow('Uang Bebas (Siap Alokasi)', MoneyFormatter.formatSignedIdr(report.freeCash)),
+          _pdfRow('Proyeksi Sisa Rencana Arus Kas', MoneyFormatter.formatSignedIdr(report.plannedCashflowSurplus)),
           _pdfRow(
             'Estimasi Pemasukan Belum Masuk',
             MoneyFormatter.formatIdr(wf.totalEstimatedPending),
@@ -132,6 +144,10 @@ abstract final class MonthlyReportExporter {
           _pdfRow(
             'Prioritas 3 (Fleksibel)',
             '${MoneyFormatter.formatIdr(wf.p3.spent)} / ${MoneyFormatter.formatIdr(wf.p3.budgetLimit)}',
+          ),
+          _pdfRow(
+            'Total Semua Anggaran',
+            '${MoneyFormatter.formatIdr(wf.totalSpent)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
           ),
           pw.SizedBox(height: 16),
           pw.Text(

@@ -36,20 +36,27 @@ class MonthlyReportData {
   final List<OverBudgetItem> overBudgetItems;
   final List<SavingFundView> savingFunds;
 
-  /// Remaining budget allocations across active categories not yet spent or covered by unpaid bills.
+  /// Remaining monthly budget allocations across active categories not yet realized.
   final int remainingBudgetCommitment;
 
   int get totalUnpaidBillsAmount =>
       unpaidBills.fold(0, (sum, b) => sum + b.estimatedAmount);
 
-  int get netCashflow => waterfall.totalReceivedIncome - waterfall.totalSpent;
+  /// Realized period cashflow: income received minus expenses spent this period.
+  int get netCashflow => waterfall.monthlyNetCashflow;
 
-  /// Safe balance after subtracting realized spending AND pending unpaid bills.
-  int get safeBalanceAfterUnpaidBills => netCashflow - totalUnpaidBillsAmount;
+  /// Current available liquid balance (includes FundingAccounts + unlinked period cashflow).
+  int get availableCashBeforeBills => waterfall.safeToSpend;
 
-  /// Uang Bebas: truly unallocated money free from realized expenses,
-  /// unpaid bills, AND remaining budget commitments.
+  /// Safe balance after subtracting pending unpaid bills from current available balance.
+  int get safeBalanceAfterUnpaidBills =>
+      availableCashBeforeBills - totalUnpaidBillsAmount;
+
+  /// Uang Bebas: truly unallocated money free from unpaid bills and remaining monthly budget commitments.
   int get freeCash => safeBalanceAfterUnpaidBills - remainingBudgetCommitment;
+
+  /// Planned monthly cashflow surplus/deficit: planned income minus monthly budget plans.
+  int get plannedCashflowSurplus => waterfall.plannedCashflowSurplus;
 }
 
 abstract final class MonthlyReportCalculator {
@@ -59,10 +66,14 @@ abstract final class MonthlyReportCalculator {
     required List<CategorySpendingView> categories,
     required List<BillInstance> unpaidBills,
     List<SavingFundView> savingFunds = const [],
+    List<FundingAccount> accounts = const [],
+    int unlinkedSpent = 0,
   }) {
     final waterfall = WaterfallCalculator.compute(
       incomes: incomes,
       categories: categories,
+      accounts: accounts,
+      unlinkedSpent: unlinkedSpent,
     );
 
     final overBudgetItems = waterfall.overBudgetCategories
@@ -76,8 +87,9 @@ abstract final class MonthlyReportCalculator {
         )
         .toList();
 
-    // Compute remaining budget commitment without double-counting unpaid bills
-    // already assigned to a category.
+    // Compute remaining monthly budget commitment without double-counting unpaid bills
+    // already assigned to a category. For SAVING_FUND, only monthlyLimit (not targetAmount)
+    // is reserved, minus any deposits already made in this period.
     final unpaidByCategory = <String, int>{};
     for (final bill in unpaidBills) {
       final catId = bill.categoryId;
@@ -92,8 +104,11 @@ abstract final class MonthlyReportCalculator {
       final limit = item.category.monthlyLimit;
       if (limit <= 0) continue;
       final unpaidInCat = unpaidByCategory[item.category.id] ?? 0;
-      final committedInCat = math.max(limit, item.spent + unpaidInCat);
-      final extraReserve = committedInCat - item.spent - unpaidInCat;
+      final realizedInCat = item.category.categoryKind == 'SAVING_FUND'
+          ? (item.savedInPeriod + item.spent)
+          : item.spent;
+      final committedInCat = math.max(limit, realizedInCat + unpaidInCat);
+      final extraReserve = committedInCat - realizedInCat - unpaidInCat;
       if (extraReserve > 0) {
         remainingBudgetCommitment += extraReserve;
       }
