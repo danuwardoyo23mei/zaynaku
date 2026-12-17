@@ -83,6 +83,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   final _billTapController = StreamController<String>.broadcast();
   final _quickInputTapController = StreamController<void>.broadcast();
+  final Map<String, String> _syncedBillSignatures = {};
+  Future<void> _billSyncChain = Future<void>.value();
   bool _initialized = false;
   AppDatabase? _attachedDb;
 
@@ -226,13 +228,17 @@ class NotificationService {
       iOS: DarwinNotificationDetails(),
     );
 
-    await _plugin.show(
-      id,
-      'Hebat! ${achievement.title} Tercapai',
-      'Disiplin keuangan keluargamu membuahkan hasil. ${achievement.description}',
-      details,
-      payload: jsonEncode({'type': 'celebration', 'code': achievement.code}),
-    );
+    try {
+      await _plugin.show(
+        id,
+        'Hebat! ${achievement.title} Tercapai',
+        'Disiplin keuangan keluargamu membuahkan hasil. ${achievement.description}',
+        details,
+        payload: jsonEncode({'type': 'celebration', 'code': achievement.code}),
+      );
+    } catch (e) {
+      debugPrint('showCelebrationNotification error: $e');
+    }
   }
 
   static Future<void> showSadInactivityNotificationStatic({
@@ -261,13 +267,17 @@ class NotificationService {
       ),
     );
 
-    await activePlugin.show(
-      NotificationIds.sadReminderNotificationId,
-      decision.title,
-      decision.body,
-      details,
-      payload: jsonEncode({'type': 'empathy'}),
-    );
+    try {
+      await activePlugin.show(
+        NotificationIds.sadReminderNotificationId,
+        decision.title,
+        decision.body,
+        details,
+        payload: jsonEncode({'type': 'empathy'}),
+      );
+    } catch (e) {
+      debugPrint('showSadInactivityNotificationStatic error: $e');
+    }
   }
 
   Future<void> scheduleBillNotification(BillInstance instance) async {
@@ -297,24 +307,65 @@ class NotificationService {
   Future<void> cancelBillNotification(String billInstanceId) async {
     if (kIsWeb || !_initialized) return;
     final id = BillScheduleCalculator.notificationIdFor(billInstanceId);
-    await _plugin.cancel(id);
+    try {
+      await _plugin.cancel(id);
+    } catch (e) {
+      debugPrint('cancelBillNotification error: $e');
+    }
   }
 
-  Future<void> syncBillNotifications(List<BillInstance> instances) async {
+  Future<void> syncBillNotifications(List<BillInstance> instances) {
+    if (kIsWeb || !_initialized) return Future<void>.value();
+    final snapshot = List<BillInstance>.unmodifiable(instances);
+    _billSyncChain = _billSyncChain.then(
+      (_) => _runSyncBillNotifications(snapshot),
+      onError: (_) => _runSyncBillNotifications(snapshot),
+    );
+    return _billSyncChain;
+  }
+
+  Future<void> _runSyncBillNotifications(List<BillInstance> instances) async {
     if (kIsWeb || !_initialized) return;
+    final activeIds = <String>{};
+    final now = DateTime.now();
+
     for (final instance in instances) {
+      activeIds.add(instance.id);
       try {
-        if (instance.status == 'PAID' || instance.deletedAt != null) {
-          await cancelBillNotification(instance.id);
-        } else if (instance.dueAt.toLocal().isAfter(
-              DateTime.now().subtract(const Duration(days: 1)),
+        final isInactive =
+            instance.status == 'PAID' || instance.deletedAt != null;
+        if (isInactive) {
+          final cancelSig = 'CANCELLED:${instance.status}';
+          if (_syncedBillSignatures[instance.id] != cancelSig) {
+            await cancelBillNotification(instance.id);
+            _syncedBillSignatures[instance.id] = cancelSig;
+          }
+          continue;
+        }
+
+        final targetTime = instance.status == 'SNOOZED' &&
+                instance.snoozedUntil != null
+            ? instance.snoozedUntil!.toLocal()
+            : instance.dueAt.toLocal();
+        final sig =
+            '${instance.status}:${instance.title}:${instance.estimatedAmount}:${targetTime.millisecondsSinceEpoch}';
+
+        if (_syncedBillSignatures[instance.id] == sig) {
+          continue;
+        }
+
+        if (instance.dueAt.toLocal().isAfter(
+              now.subtract(const Duration(days: 1)),
             )) {
           await scheduleBillNotification(instance);
+          _syncedBillSignatures[instance.id] = sig;
         }
       } catch (e) {
         debugPrint('syncBillNotifications error: $e');
       }
     }
+
+    _syncedBillSignatures.removeWhere((id, _) => !activeIds.contains(id));
   }
 
   void _onForegroundResponse(NotificationResponse response) {

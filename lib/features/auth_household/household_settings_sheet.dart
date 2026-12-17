@@ -77,6 +77,19 @@ class _HouseholdSettingsSheetState
     }
   }
 
+  void _scheduleControllerTextUpdate(
+    TextEditingController controller,
+    String nextText,
+  ) {
+    if (controller.text == nextText) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (controller.text != nextText) {
+        controller.text = nextText;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -88,8 +101,8 @@ class _HouseholdSettingsSheetState
     if (household != null &&
         (_loadedForHouseholdId != household.id ||
             _lastSyncedHouseholdName != household.name)) {
-      _nameCtrl.text = household.name;
       _lastSyncedHouseholdName = household.name;
+      _scheduleControllerTextUpdate(_nameCtrl, household.name);
     }
 
     if (_loadedForUserId != user?.id || _loadedForHouseholdId != household?.id) {
@@ -97,7 +110,7 @@ class _HouseholdSettingsSheetState
       _loadedForHouseholdId = household?.id;
       _displayNameLoaded = false;
       if (user == null) {
-        _displayNameCtrl.clear();
+        _scheduleControllerTextUpdate(_displayNameCtrl, '');
       }
     }
 
@@ -105,8 +118,11 @@ class _HouseholdSettingsSheetState
       final matchedMember =
           members.where((m) => m.userId == user.id).firstOrNull;
       if (matchedMember != null && matchedMember.displayName.isNotEmpty) {
-        _displayNameCtrl.text = matchedMember.displayName;
         _displayNameLoaded = true;
+        _scheduleControllerTextUpdate(
+          _displayNameCtrl,
+          matchedMember.displayName,
+        );
       } else if (members.isNotEmpty) {
         // User has not linked to this cloud household yet: never pre-fill
         // another member's name or generic "Pengelola Utama" into their identity box.

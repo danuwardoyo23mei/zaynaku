@@ -149,6 +149,8 @@ class _AppShellState extends ConsumerState<AppShell>
         currentHouseholdId = queued.$1;
         currentEvaluations = queued.$2;
       }
+    } catch (e) {
+      debugPrint('syncAchievementsAndCelebrate error: $e');
     } finally {
       _syncingAchievements = false;
     }

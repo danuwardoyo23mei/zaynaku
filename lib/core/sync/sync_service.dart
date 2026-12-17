@@ -27,7 +27,9 @@ class SyncService {
   StreamSubscription<AuthState>? _authSub;
   RealtimeChannel? _realtimeChannel;
   String? _subscribedHouseholdId;
+  String? _startedHouseholdId;
   String? _activeHouseholdId;
+  Future<void>? _inFlightSyncNow;
   bool _isFlushing = false;
   bool _isPulling = false;
   bool _isOnline = true;
@@ -43,7 +45,20 @@ class SyncService {
   String? get lastErrorMessage => _lastErrorMessage;
 
   Future<void> start(String householdId) async {
+    final alreadyStartedSame =
+        _startedHouseholdId == householdId && _connectivitySub != null;
     _activeHouseholdId = householdId;
+    _startedHouseholdId = householdId;
+
+    if (alreadyStartedSame) {
+      if (AppEnv.isCloudSyncConfigured &&
+          _supabase != null &&
+          _supabase.auth.currentUser != null) {
+        _subscribeRealtime(householdId);
+      }
+      return;
+    }
+
     final initialResults = await _connectivity.checkConnectivity();
     _isOnline = _hasNetwork(initialResults);
     _emitPhase(_isOnline ? SyncEnginePhase.idle : SyncEnginePhase.offline);
@@ -101,14 +116,28 @@ class SyncService {
     final old = _realtimeChannel;
     _realtimeChannel = null;
     _subscribedHouseholdId = null;
+    _startedHouseholdId = null;
     if (old != null) {
-      await old.unsubscribe();
-      await _supabase?.removeChannel(old);
+      try {
+        await old.unsubscribe();
+        await _supabase?.removeChannel(old);
+      } catch (_) {}
     }
   }
 
   /// Performs a full two-way sync: pushes local outbox first, then pulls remote snapshot.
-  Future<void> syncNow({String? householdId}) async {
+  Future<void> syncNow({String? householdId}) {
+    final existing = _inFlightSyncNow;
+    if (existing != null) return existing;
+
+    final future = _runSyncNow(householdId: householdId).whenComplete(() {
+      _inFlightSyncNow = null;
+    });
+    _inFlightSyncNow = future;
+    return future;
+  }
+
+  Future<void> _runSyncNow({String? householdId}) async {
     final client = _supabase;
     if (!AppEnv.isCloudSyncConfigured || client == null) return;
     if (!_isOnline || client.auth.currentUser == null) return;

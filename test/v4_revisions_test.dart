@@ -1,10 +1,13 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zaynaku/core/database/app_database.dart';
 import 'package:zaynaku/core/database/daos/household_dao.dart';
+import 'package:zaynaku/core/notifications/notification_service.dart';
+import 'package:zaynaku/core/sync/sync_service.dart';
 import 'package:zaynaku/core/utils/money_formatter.dart';
 import 'package:zaynaku/core/utils/period_helper.dart';
 import 'package:zaynaku/core/widgets/searchable_dropdown_field.dart';
@@ -577,4 +580,34 @@ void main() {
       'Bunda Rina',
     );
   });
+
+  test('SyncService.start and NotificationService handle repeated post-login calls safely', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final fakeConn = _FakeConnectivity();
+    final sync = SyncService(db: db, connectivity: fakeConn);
+    await sync.start(hhId);
+    await sync.start(hhId);
+    expect(fakeConn.checkCount, 1);
+    await sync.syncNow(householdId: hhId);
+    await sync.dispose();
+
+    final notif = NotificationService();
+    await notif.syncBillNotifications(const []);
+    await notif.cancelBillNotification('non-existent');
+    await notif.dispose();
+  });
+}
+
+class _FakeConnectivity implements Connectivity {
+  int checkCount = 0;
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async {
+    checkCount++;
+    return const [ConnectivityResult.wifi];
+  }
+
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged =>
+      const Stream.empty();
 }
