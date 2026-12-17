@@ -1,7 +1,7 @@
 name: zaynaku
 description: Aplikasi perencanaan keuangan rumah tangga offline-first, kolaboratif real-time, dengan notifikasi tagihan interaktif.
 publish_to: 'none'
-version: 0.2.10+14
+version: 0.2.11+15
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

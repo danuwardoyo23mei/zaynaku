@@ -1439,7 +1439,10 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
 
   Future<List<SyncOutboxData>> getPendingOutboxBatch({int limit = 25}) {
     return (select(syncOutbox)
-          ..orderBy([(t) => OrderingTerm.asc(t.localSeq)])
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.retryCount),
+            (t) => OrderingTerm.asc(t.localSeq),
+          ])
           ..limit(limit))
         .get();
   }

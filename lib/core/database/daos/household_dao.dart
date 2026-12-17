@@ -277,6 +277,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'icon_key': a.iconKey,
           'sort_order': a.sortOrder,
           'is_active': a.isActive,
+          'deleted_at': a.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -296,6 +297,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'icon_key': c.iconKey,
           'sort_order': c.sortOrder,
           'is_active': c.isActive,
+          'deleted_at': c.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -320,6 +322,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'reminder_hour': b.reminderHour,
           'reminder_minute': b.reminderMinute,
           'is_active': b.isActive,
+          'deleted_at': b.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -340,6 +343,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'status': bi.status,
           'snoozed_until': bi.snoozedUntil?.toIso8601String(),
           'paid_transaction_id': bi.paidTransactionId,
+          'deleted_at': bi.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -359,6 +363,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'status': e.status,
           'amount': e.amount,
           'received_at': e.receivedAt?.toIso8601String(),
+          'deleted_at': e.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -379,6 +384,7 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'note': tx.note,
           'occurred_at': tx.occurredAt.toIso8601String(),
           'mutation_id': tx.mutationId ?? _uuid.v4(),
+          'deleted_at': tx.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
@@ -397,10 +403,26 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'current_value': asset.currentValue,
           'notes': asset.notes,
           'is_active': asset.isActive,
+          'deleted_at': asset.deletedAt?.toIso8601String(),
           'updated_at': now.toIso8601String(),
         });
       }
     });
+  }
+
+  Future<void> clearSavedMemberDisplayName() async {
+    await (delete(localMeta)..where((t) => t.key.equals(metaMemberDisplayName)))
+        .go();
+  }
+
+  Future<bool> hasMemberForUser(String householdId, String userId) async {
+    final row = await (select(householdMembers)
+          ..where(
+            (m) => m.householdId.equals(householdId) & m.userId.equals(userId),
+          )
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
   }
 
   Future<void> switchActiveHousehold({
@@ -410,9 +432,89 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
   }) async {
     await setMeta(metaActiveHouseholdId, householdId);
     await setMeta(metaLocalUserId, userId);
+    await setMeta(metaDefaultAccountsSeeded, 'true');
     if (displayName != null && displayName.trim().isNotEmpty) {
       await setMeta(metaMemberDisplayName, displayName.trim());
     }
+  }
+
+  /// Switches to an existing cloud household after login/reinstall and cleans up
+  /// an unused fresh local guest household so stale seed rows don't pollute outbox.
+  Future<void> switchToCloudHouseholdAndCleanGuest({
+    required String? oldGuestHouseholdId,
+    required String cloudHouseholdId,
+    required String cloudUserId,
+    String? displayName,
+  }) async {
+    await transaction(() async {
+      await switchActiveHousehold(
+        householdId: cloudHouseholdId,
+        userId: cloudUserId,
+        displayName: displayName,
+      );
+
+      if (oldGuestHouseholdId != null &&
+          oldGuestHouseholdId.isNotEmpty &&
+          oldGuestHouseholdId != cloudHouseholdId) {
+        final hasTx = await (select(transactions)
+              ..where((t) => t.householdId.equals(oldGuestHouseholdId))
+              ..limit(1))
+            .getSingleOrNull();
+        final hasIncome = await (select(incomeEntries)
+              ..where((t) => t.householdId.equals(oldGuestHouseholdId))
+              ..limit(1))
+            .getSingleOrNull();
+        final hasAssets = await (select(assetHoldings)
+              ..where((t) => t.householdId.equals(oldGuestHouseholdId))
+              ..limit(1))
+            .getSingleOrNull();
+        final hasBills = await (select(billTemplates)
+              ..where((t) => t.householdId.equals(oldGuestHouseholdId))
+              ..limit(1))
+            .getSingleOrNull();
+
+        if (hasTx == null &&
+            hasIncome == null &&
+            hasAssets == null &&
+            hasBills == null) {
+          await (delete(fundingAccounts)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(budgetCategories)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(incomeSources)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(billInstances)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(billTemplates)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(achievements)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(householdMembers)
+                ..where((t) => t.householdId.equals(oldGuestHouseholdId)))
+              .go();
+          await (delete(households)
+                ..where((t) => t.id.equals(oldGuestHouseholdId)))
+              .go();
+          await delete(syncOutbox).go();
+        } else {
+          // Drop any pending outbox items tied to the abandoned guest household
+          // so they never fail RLS when syncing the cloud household.
+          await (delete(syncOutbox)
+                ..where(
+                  (s) =>
+                      s.payloadJson.contains(oldGuestHouseholdId) |
+                      s.entityId.equals(oldGuestHouseholdId),
+                ))
+              .go();
+        }
+      }
+    });
   }
 
   Future<void> updateMemberDisplayName({
@@ -427,21 +529,18 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
     await transaction(() async {
       await setMeta(metaMemberDisplayName, trimmed);
 
-      var member = await (select(householdMembers)
+      // Strictly update ONLY the member row belonging to `userId` so one
+      // spouse can never overwrite the other spouse's identity.
+      final member = await (select(householdMembers)
             ..where(
               (m) =>
                   m.householdId.equals(householdId) & m.userId.equals(userId),
             ))
           .getSingleOrNull();
 
-      member ??= await (select(householdMembers)
-            ..where((m) => m.householdId.equals(householdId))
-            ..limit(1))
-          .getSingleOrNull();
-
       if (member != null) {
         await (update(householdMembers)
-              ..where((m) => m.id.equals(member!.id)))
+              ..where((m) => m.id.equals(member.id)))
             .write(
           HouseholdMembersCompanion(
             displayName: Value(trimmed),

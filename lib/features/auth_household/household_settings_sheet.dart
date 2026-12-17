@@ -25,6 +25,9 @@ class _HouseholdSettingsSheetState
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _displayNameLoaded = false;
+  String? _loadedForUserId;
+  String? _loadedForHouseholdId;
+  String? _lastSyncedHouseholdName;
   bool _busy = false;
   String? _statusMsg;
 
@@ -36,7 +39,11 @@ class _HouseholdSettingsSheetState
           .read(appDatabaseProvider)
           .householdDao
           .getMeta(HouseholdDao.metaMemberDisplayName);
-      if (mounted && !_displayNameLoaded && saved != null && saved.isNotEmpty) {
+      if (mounted &&
+          !_displayNameLoaded &&
+          saved != null &&
+          saved.isNotEmpty &&
+          saved != 'Pengelola Utama') {
         _displayNameCtrl.text = saved;
         _displayNameLoaded = true;
       }
@@ -78,17 +85,31 @@ class _HouseholdSettingsSheetState
     final collab = ref.watch(householdCollabServiceProvider);
     final user = collab.currentUser;
 
-    if (_nameCtrl.text.isEmpty && household != null) {
+    if (household != null &&
+        (_loadedForHouseholdId != household.id ||
+            _lastSyncedHouseholdName != household.name)) {
       _nameCtrl.text = household.name;
+      _lastSyncedHouseholdName = household.name;
     }
 
-    if (!_displayNameLoaded && members.isNotEmpty) {
-      final matchedMember = user != null
-          ? members.where((m) => m.userId == user.id).firstOrNull
-          : null;
-      final fallbackName = matchedMember?.displayName ?? members.first.displayName;
-      if (_displayNameCtrl.text.isEmpty && fallbackName.isNotEmpty) {
-        _displayNameCtrl.text = fallbackName;
+    if (_loadedForUserId != user?.id || _loadedForHouseholdId != household?.id) {
+      _loadedForUserId = user?.id;
+      _loadedForHouseholdId = household?.id;
+      _displayNameLoaded = false;
+      if (user == null) {
+        _displayNameCtrl.clear();
+      }
+    }
+
+    if (!_displayNameLoaded && user != null) {
+      final matchedMember =
+          members.where((m) => m.userId == user.id).firstOrNull;
+      if (matchedMember != null && matchedMember.displayName.isNotEmpty) {
+        _displayNameCtrl.text = matchedMember.displayName;
+        _displayNameLoaded = true;
+      } else if (members.isNotEmpty) {
+        // User has not linked to this cloud household yet: never pre-fill
+        // another member's name or generic "Pengelola Utama" into their identity box.
         _displayNameLoaded = true;
       }
     }
@@ -160,14 +181,19 @@ class _HouseholdSettingsSheetState
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.lightSurfaceVariant,
+                                    color: (user != null && m.userId == user.id)
+                                        ? AppColors.primarySageSoft
+                                        : AppColors.lightSurfaceVariant,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: AppColors.lightBorder,
+                                      color: (user != null && m.userId == user.id)
+                                          ? AppColors.primarySage
+                                              .withValues(alpha: 0.45)
+                                          : AppColors.lightBorder,
                                     ),
                                   ),
                                   child: Text(
-                                    '${m.displayName} (${m.role == "OWNER" ? "Utama" : "Pasangan"})',
+                                    '${m.displayName} (${user != null && m.userId == user.id ? 'Anda • ' : ''}${m.role == "OWNER" ? "Utama" : "Pasangan"})',
                                     style: textTheme.labelSmall?.copyWith(
                                       color: AppColors.lightTextPrimary,
                                       fontWeight: FontWeight.w600,
@@ -269,17 +295,32 @@ class _HouseholdSettingsSheetState
                         onPressed: _busy
                             ? null
                             : () => _runAction(() async {
-                                  await collab.signInWithEmail(
+                                  final restoredId = await collab.signInWithEmail(
                                     email: _emailCtrl.text,
                                     password: _passCtrl.text,
                                     isSignUp: _isSignUp,
                                   );
-                                  if (mounted &&
-                                      _isSignUp &&
+                                  if (!mounted) return;
+                                  if (restoredId != null) {
+                                    _displayNameLoaded = false;
+                                    _loadedForHouseholdId = null;
+                                    _nameCtrl.clear();
+                                    ref.invalidate(activeHouseholdIdProvider);
+                                    setState(() {
+                                      _statusMsg =
+                                          'Berhasil masuk & memulihkan data keluarga dari cloud!';
+                                    });
+                                  } else if (_isSignUp &&
                                       collab.currentUser == null) {
                                     setState(() {
                                       _statusMsg =
                                           'Akun dibuat! Periksa inbox email untuk konfirmasi (atau matikan Confirm email di Supabase Authentication).';
+                                    });
+                                  } else if (collab.currentUser != null) {
+                                    _displayNameLoaded = false;
+                                    setState(() {
+                                      _statusMsg =
+                                          'Berhasil masuk! Ketuk "Sinkronkan Ruang Keluarga Ini ke Cloud" atau masukkan Kode Undangan pasangan.';
                                     });
                                   }
                                 }),
@@ -308,6 +349,7 @@ class _HouseholdSettingsSheetState
                         controller: _displayNameCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Nama Panggilan Anda di Keluarga',
+                          hintText: 'Misal: Ayah / Ibu / Nama Anda',
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
@@ -319,7 +361,13 @@ class _HouseholdSettingsSheetState
                           ? null
                           : () => _runAction(() async {
                                 final nextName = _displayNameCtrl.text.trim();
-                                if (nextName.isEmpty) return;
+                                if (nextName.isEmpty) {
+                                  setState(() {
+                                    _statusMsg =
+                                        'Nama panggilan tidak boleh kosong.';
+                                  });
+                                  return;
+                                }
                                 await ref
                                     .read(appDatabaseProvider)
                                     .householdDao
@@ -332,8 +380,9 @@ class _HouseholdSettingsSheetState
                                 if (mounted) {
                                   setState(() {
                                     _displayNameLoaded = true;
-                                    _statusMsg =
-                                        'Nama panggilan "$nextName" disimpan!';
+                                    _statusMsg = alreadySyncedMember
+                                        ? 'Nama panggilan "$nextName" disimpan!'
+                                        : 'Nama panggilan "$nextName" disiapkan. Ketuk Sinkronkan atau Gabung untuk menyimpan ke cloud.';
                                   });
                                 }
                               }),
@@ -347,9 +396,10 @@ class _HouseholdSettingsSheetState
                     onPressed: _busy
                         ? null
                         : () => _runAction(() async {
-                              final nameToSave = _displayNameCtrl.text.trim().isEmpty
-                                  ? 'Pengelola Utama'
-                                  : _displayNameCtrl.text.trim();
+                              final nameToSave =
+                                  _displayNameCtrl.text.trim().isEmpty
+                                      ? 'Pengelola Utama'
+                                      : _displayNameCtrl.text.trim();
                               await collab.upgradeGuestHouseholdToCloud(
                                 currentLocalHouseholdId: household.id,
                                 householdName: _nameCtrl.text.isEmpty
@@ -358,6 +408,8 @@ class _HouseholdSettingsSheetState
                                 displayName: nameToSave,
                                 monthStartDay: household.monthStartDay,
                               );
+                              _displayNameLoaded = false;
+                              _loadedForHouseholdId = null;
                               ref.invalidate(activeHouseholdIdProvider);
                               if (mounted) {
                                 setState(
@@ -400,10 +452,10 @@ class _HouseholdSettingsSheetState
                               ? null
                               : () => _runAction(() async {
                                     final sync = ref.read(syncServiceProvider);
+                                    await sync.flushOutbox();
                                     await sync.pullFullHouseholdSnapshot(
                                       household.id,
                                     );
-                                    await sync.flushOutbox();
                                     if (mounted) {
                                       setState(() {
                                         _statusMsg =
@@ -417,42 +469,117 @@ class _HouseholdSettingsSheetState
                     ),
                   ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _inviteCodeCtrl,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                          labelText: 'Kode Undangan Pasangan (6 digit)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                if (!alreadySyncedMember)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _inviteCodeCtrl,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                            labelText: 'Kode Undangan Pasangan (6 digit)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _runAction(() async {
+                                  if (_displayNameCtrl.text.trim().isEmpty) {
+                                    setState(() {
+                                      _statusMsg =
+                                          'Isi Nama Panggilan Anda terlebih dahulu sebelum gabung.';
+                                    });
+                                    return;
+                                  }
+                                  if (_inviteCodeCtrl.text.trim().isEmpty) {
+                                    setState(() {
+                                      _statusMsg =
+                                          'Masukkan kode undangan 6 digit dari pasangan.';
+                                    });
+                                    return;
+                                  }
+                                  await collab.joinByInviteCode(
+                                    inviteCode: _inviteCodeCtrl.text,
+                                    displayName: _displayNameCtrl.text,
+                                  );
+                                  _displayNameLoaded = false;
+                                  _loadedForHouseholdId = null;
+                                  ref.invalidate(activeHouseholdIdProvider);
+                                  if (!mounted) return;
+                                  Navigator.of(this.context).pop();
+                                }),
+                        child: const Text('Gabung'),
+                      ),
+                    ],
+                  )
+                else
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: Text(
+                      'Pindah / Gabung Ruang Keluarga Lain',
+                      style: textTheme.bodySmall,
                     ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _runAction(() async {
-                                await collab.joinByInviteCode(
-                                  inviteCode: _inviteCodeCtrl.text,
-                                  displayName: _displayNameCtrl.text,
-                                );
-                                ref.invalidate(activeHouseholdIdProvider);
-                                if (!mounted) return;
-                                Navigator.of(this.context).pop();
-                              }),
-                      child: const Text('Gabung'),
-                    ),
-                  ],
-                ),
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _inviteCodeCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: const InputDecoration(
+                                labelText: 'Kode Undangan Baru (6 digit)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _runAction(() async {
+                                      if (_displayNameCtrl.text.trim().isEmpty) {
+                                        setState(() {
+                                          _statusMsg =
+                                              'Isi Nama Panggilan Anda terlebih dahulu.';
+                                        });
+                                        return;
+                                      }
+                                      await collab.joinByInviteCode(
+                                        inviteCode: _inviteCodeCtrl.text,
+                                        displayName: _displayNameCtrl.text,
+                                      );
+                                      _displayNameLoaded = false;
+                                      _loadedForHouseholdId = null;
+                                      ref.invalidate(activeHouseholdIdProvider);
+                                      if (!mounted) return;
+                                      Navigator.of(this.context).pop();
+                                    }),
+                            child: const Text('Gabung'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: _busy
                       ? null
                       : () => _runAction(() async {
                             await collab.signOut();
+                            if (mounted) {
+                              setState(() {
+                                _displayNameLoaded = false;
+                                _loadedForUserId = null;
+                                _displayNameCtrl.clear();
+                                _statusMsg = 'Berhasil keluar dari akun cloud.';
+                              });
+                            }
                           }),
                   child: const Text('Keluar Akun Cloud'),
                 ),

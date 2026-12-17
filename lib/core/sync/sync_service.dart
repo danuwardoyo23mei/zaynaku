@@ -31,7 +31,12 @@ class SyncService {
   bool _isFlushing = false;
   bool _isPulling = false;
   bool _isOnline = true;
+  bool _authSyncPaused = false;
   String? _lastErrorMessage;
+
+  void setAuthSyncPaused(bool paused) {
+    _authSyncPaused = paused;
+  }
 
   Stream<SyncEnginePhase> get phaseStream => _phaseController.stream;
   bool get isOnline => _isOnline;
@@ -58,6 +63,7 @@ class SyncService {
     if (AppEnv.isCloudSyncConfigured && _supabase != null) {
       _authSub?.cancel();
       _authSub = _supabase.auth.onAuthStateChange.listen((data) {
+        if (_authSyncPaused) return;
         if (data.event == AuthChangeEvent.signedIn ||
             data.event == AuthChangeEvent.tokenRefreshed) {
           final targetId = _activeHouseholdId;
@@ -219,7 +225,8 @@ class SyncService {
     }
   }
 
-  /// Flushes local outbox mutations in FIFO order with idempotency.
+  /// Flushes local outbox mutations with idempotency, prioritizing fresh items
+  /// so a single failing row never permanently blocks newer mutations.
   Future<void> flushOutbox() async {
     if (_isFlushing || !_isOnline) return;
     if (!AppEnv.isCloudSyncConfigured || _supabase == null) return;
@@ -230,18 +237,21 @@ class SyncService {
     _emitPhase(SyncEnginePhase.syncing);
 
     try {
+      final attemptedSeqs = <int>{};
       while (true) {
         final batch = await db.financeDao.getPendingOutboxBatch(limit: 25);
-        if (batch.isEmpty) break;
+        final nextItems =
+            batch.where((item) => !attemptedSeqs.contains(item.localSeq)).toList();
+        if (nextItems.isEmpty) break;
 
-        for (final item in batch) {
+        for (final item in nextItems) {
+          attemptedSeqs.add(item.localSeq);
           try {
             await _pushMutation(item);
             await db.financeDao.markOutboxItemSynced(item.localSeq);
           } catch (e) {
             _lastErrorMessage = e.toString();
             await db.financeDao.incrementOutboxRetry(item.localSeq);
-            return;
           }
         }
       }
@@ -273,17 +283,13 @@ class SyncService {
       return;
     }
 
-    // Self-heal any queued child records that still carry an old deleted guest household_id.
+    // Discard any queued child records belonging to a different/abandoned
+    // household so they never pollute or fail RLS on the active cloud household.
     final payloadHhId = payload['household_id'] as String?;
     if (activeHouseholdId != null &&
         payloadHhId != null &&
         payloadHhId != activeHouseholdId) {
-      final oldExists = await (db.select(db.households)
-            ..where((h) => h.id.equals(payloadHhId)))
-          .getSingleOrNull();
-      if (oldExists == null) {
-        payload['household_id'] = activeHouseholdId;
-      }
+      return;
     }
 
     if (table == 'household_members') {
@@ -521,6 +527,11 @@ class SyncService {
               userId: userId,
               displayName: r['display_name'] as String,
               role: Value((r['role'] as String?) ?? 'PARTNER'),
+              joinedAt: Value(
+                r['joined_at'] != null
+                    ? DateTime.parse(r['joined_at'] as String).toUtc()
+                    : remoteUpdated,
+              ),
               updatedAt: Value(remoteUpdated),
             ),
           );

@@ -58,10 +58,29 @@ final householdMembersProvider = StreamProvider<List<HouseholdMember>>((ref) {
       .watchHouseholdMembers(householdId);
 });
 
-/// Bootstraps offline household workspace and starts SyncService.
+/// Bootstraps offline household workspace, auto-restores cloud household when
+/// authenticated, and starts SyncService.
 final activeHouseholdIdProvider = FutureProvider<String>((ref) async {
   final db = ref.watch(appDatabaseProvider);
-  final householdId = await db.householdDao.ensureLocalHouseholdInitialized();
+  var householdId = await db.householdDao.ensureLocalHouseholdInitialized();
+
+  final collab = ref.read(householdCollabServiceProvider);
+  final user = collab.currentUser;
+  if (collab.isCloudConfigured && user != null) {
+    final alreadyLinked =
+        await db.householdDao.hasMemberForUser(householdId, user.id);
+    if (!alreadyLinked) {
+      try {
+        final restoredId = await collab.restoreCloudHouseholdForCurrentUser();
+        if (restoredId != null && restoredId.isNotEmpty) {
+          return restoredId;
+        }
+      } catch (_) {
+        // Offline or unreachable cloud: fall back cleanly to local workspace.
+      }
+    }
+  }
+
   await ref.read(syncServiceProvider).start(householdId);
   return householdId;
 });

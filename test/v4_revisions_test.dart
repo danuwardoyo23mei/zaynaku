@@ -1,8 +1,10 @@
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zaynaku/core/database/app_database.dart';
+import 'package:zaynaku/core/database/daos/household_dao.dart';
 import 'package:zaynaku/core/utils/money_formatter.dart';
 import 'package:zaynaku/core/utils/period_helper.dart';
 import 'package:zaynaku/core/widgets/searchable_dropdown_field.dart';
@@ -460,5 +462,119 @@ void main() {
     await tester.tap(find.text('Dompet Tunai'));
     await tester.pumpAndSettle();
     expect(selected, 'b');
+  });
+
+  test('switchToCloudHouseholdAndCleanGuest restores cloud household & removes unused guest seed', () async {
+    final freshGuestId = await db.householdDao.ensureLocalHouseholdInitialized();
+    const cloudHhId = 'aaaa1111-2222-3333-4444-555566667777';
+    const cloudUserId = 'bbbb1111-2222-3333-4444-555566667777';
+
+    // Simulate snapshot already pulled for cloudHhId
+    await db.into(db.households).insert(
+          HouseholdsCompanion.insert(
+            id: cloudHhId,
+            name: 'Keluarga Danu & Rina',
+            inviteCode: 'DR2026',
+            monthStartDay: const Value(25),
+          ),
+        );
+    await db.into(db.householdMembers).insert(
+          HouseholdMembersCompanion.insert(
+            id: 'mem-1',
+            householdId: cloudHhId,
+            userId: cloudUserId,
+            displayName: 'Danu',
+            role: const Value('OWNER'),
+          ),
+        );
+
+    await db.householdDao.switchToCloudHouseholdAndCleanGuest(
+      oldGuestHouseholdId: freshGuestId,
+      cloudHouseholdId: cloudHhId,
+      cloudUserId: cloudUserId,
+      displayName: 'Danu',
+    );
+
+    expect(
+      await db.householdDao.getMeta(HouseholdDao.metaActiveHouseholdId),
+      cloudHhId,
+    );
+    expect(
+      await db.householdDao.getMeta(HouseholdDao.metaMemberDisplayName),
+      'Danu',
+    );
+    expect(
+      await db.householdDao.watchActiveHousehold(freshGuestId).first,
+      isNull,
+    );
+
+    final restoredHh = await db.householdDao.watchActiveHousehold(cloudHhId).first;
+    expect(restoredHh?.name, 'Keluarga Danu & Rina');
+    expect(restoredHh?.monthStartDay, 25);
+    expect(await db.householdDao.hasMemberForUser(cloudHhId, cloudUserId), isTrue);
+  });
+
+  test('updateMemberDisplayName strictly updates matching userId without overwriting spouse identity', () async {
+    const cloudHhId = 'cccc1111-2222-3333-4444-555566667777';
+    const ownerUserId = 'owner-user-1';
+    const partnerUserId = 'partner-user-2';
+
+    await db.into(db.households).insert(
+          HouseholdsCompanion.insert(
+            id: cloudHhId,
+            name: 'Keluarga Harmonis',
+            inviteCode: 'HRM123',
+          ),
+        );
+    await db.into(db.householdMembers).insert(
+          HouseholdMembersCompanion.insert(
+            id: 'm-owner',
+            householdId: cloudHhId,
+            userId: ownerUserId,
+            displayName: 'Ayah Danu',
+            role: const Value('OWNER'),
+          ),
+        );
+    await db.into(db.householdMembers).insert(
+          HouseholdMembersCompanion.insert(
+            id: 'm-partner',
+            householdId: cloudHhId,
+            userId: partnerUserId,
+            displayName: 'Ibu Rina',
+            role: const Value('PARTNER'),
+          ),
+        );
+
+    // Unlinked userId must NOT overwrite Ayah Danu
+    await db.householdDao.updateMemberDisplayName(
+      householdId: cloudHhId,
+      userId: 'unknown-user-3',
+      displayName: 'Penyusup',
+    );
+    var members = await db.householdDao.watchHouseholdMembers(cloudHhId).first;
+    expect(
+      members.firstWhere((m) => m.userId == ownerUserId).displayName,
+      'Ayah Danu',
+    );
+    expect(
+      members.firstWhere((m) => m.userId == partnerUserId).displayName,
+      'Ibu Rina',
+    );
+
+    // Partner updates her own name -> only Ibu Rina changes, Ayah Danu untouched
+    await db.householdDao.updateMemberDisplayName(
+      householdId: cloudHhId,
+      userId: partnerUserId,
+      displayName: 'Bunda Rina',
+    );
+    members = await db.householdDao.watchHouseholdMembers(cloudHhId).first;
+    expect(
+      members.firstWhere((m) => m.userId == ownerUserId).displayName,
+      'Ayah Danu',
+    );
+    expect(
+      members.firstWhere((m) => m.userId == partnerUserId).displayName,
+      'Bunda Rina',
+    );
   });
 }
