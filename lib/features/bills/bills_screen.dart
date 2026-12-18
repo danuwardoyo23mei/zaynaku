@@ -455,6 +455,54 @@ class _BillCard extends ConsumerWidget {
   final BillInstanceWithTemplate item;
   final bool isOverdueOrPending;
 
+  Future<void> _confirmDeleteBill(
+    BuildContext context,
+    WidgetRef ref,
+    String billInstanceId,
+    String title,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Tagihan?'),
+        content: Text(
+          'Tagihan "$title" dan jadwal pengingat berulangnya akan dihapus. '
+          'Riwayat transaksi pembayaran lama tetap tersimpan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.overTerracotta,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    final deletedIds = await ref
+        .read(appDatabaseProvider)
+        .billDao
+        .deleteBill(billInstanceId: billInstanceId);
+    final notif = ref.read(notificationServiceProvider);
+    for (final id in deletedIds) {
+      await notif.cancelBillNotification(id);
+    }
+    unawaited(ref.read(syncServiceProvider).flushOutbox());
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Tagihan "$title" dihapus.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bill = item.instance;
@@ -535,6 +583,13 @@ class _BillCard extends ConsumerWidget {
                 MoneyText(
                   amount: bill.estimatedAmount,
                   color: isPaid ? AppColors.safeGreen : statusColor,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  color: AppColors.overTerracotta,
+                  tooltip: 'Hapus Tagihan',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _confirmDeleteBill(context, ref, bill.id, bill.title),
                 ),
               ],
             ),

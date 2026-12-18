@@ -105,8 +105,8 @@ abstract final class MonthlyReportCalculator {
       if (limit <= 0) continue;
       final unpaidInCat = unpaidByCategory[item.category.id] ?? 0;
       final realizedInCat = item.category.categoryKind == 'SAVING_FUND'
-          ? (item.savedInPeriod + item.spent)
-          : item.spent;
+          ? (item.savedInPeriod + item.cashflowSpent)
+          : item.cashflowSpent;
       final committedInCat = math.max(limit, realizedInCat + unpaidInCat);
       final extraReserve = committedInCat - realizedInCat - unpaidInCat;
       if (extraReserve > 0) {

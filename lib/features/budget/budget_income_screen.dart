@@ -548,7 +548,14 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     );
 
     if (confirmed == true) {
-      await ref.read(appDatabaseProvider).financeDao.deleteBudgetCategory(cat.id);
+      final db = ref.read(appDatabaseProvider);
+      await db.financeDao.deleteBudgetCategory(cat.id);
+      final deletedBillIds =
+          await db.billDao.softDeleteLinkedBillsForCategory(cat.id);
+      final notif = ref.read(notificationServiceProvider);
+      for (final id in deletedBillIds) {
+        await notif.cancelBillNotification(id);
+      }
       unawaited(ref.read(syncServiceProvider).flushOutbox());
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -576,8 +583,25 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
           ? MoneyFormatter.formatDigits(existing.targetAmount)
           : '',
     );
+    final linkedTemplate = existing != null
+        ? await ref
+            .read(appDatabaseProvider)
+            .billDao
+            .getBillTemplateByCategoryId(existing.id)
+        : null;
+    if (!context.mounted) return;
+
     var priority = existing?.priority ?? 1;
     var categoryKind = existing?.categoryKind ?? 'EXPENSE';
+    var autoBillReminder =
+        existing == null ? true : linkedTemplate != null;
+    var reminderDay = linkedTemplate?.dueDay ?? DateTime.now().day;
+    var reminderTime = linkedTemplate != null
+        ? TimeOfDay(
+            hour: linkedTemplate.reminderHour,
+            minute: linkedTemplate.reminderMinute,
+          )
+        : const TimeOfDay(hour: 8, minute: 0);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -647,8 +671,12 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                     ),
                   ],
                   selected: {categoryKind},
-                  onSelectionChanged: (s) =>
-                      setModalState(() => categoryKind = s.first),
+                  onSelectionChanged: (s) => setModalState(() {
+                    categoryKind = s.first;
+                    if (categoryKind != 'EXPENSE' && existing == null) {
+                      autoBillReminder = true;
+                    }
+                  }),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -694,6 +722,54 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                           'Hanya acuan rencana jangka panjang, tidak membebani arus kas bulanan',
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(
+                      categoryKind == 'SAVING_FUND'
+                          ? 'Otomatis masuk Tagihan & Pengingat Setor'
+                          : 'Otomatis masuk Tagihan & Pengingat Angsuran',
+                    ),
+                    subtitle: const Text(
+                      'Tampil di tab Tagihan dengan notifikasi jatuh tempo tiap bulan',
+                    ),
+                    value: autoBillReminder,
+                    onChanged: (v) =>
+                        setModalState(() => autoBillReminder = v),
+                  ),
+                  if (autoBillReminder) ...[
+                    DropdownButtonFormField<int>(
+                      initialValue: reminderDay,
+                      decoration: const InputDecoration(
+                        labelText: 'Tanggal Pengingat Bulanan (1–31)',
+                      ),
+                      items: List.generate(
+                        31,
+                        (i) => DropdownMenuItem(
+                          value: i + 1,
+                          child: Text('Tanggal ${i + 1}'),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => reminderDay = v);
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Jam Notifikasi Pengingat'),
+                      trailing: Text(reminderTime.format(ctx)),
+                      onTap: () async {
+                        final picked = await showTimePicker(
+                          context: ctx,
+                          initialTime: reminderTime,
+                        );
+                        if (picked != null) {
+                          setModalState(() => reminderTime = picked);
+                        }
+                      },
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 12),
                 SegmentedButton<int>(
@@ -716,26 +792,53 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                         : MoneyFormatter.parseIdr(targetController.text);
                     if (name.isEmpty) return;
 
-                    await ref
-                        .read(appDatabaseProvider)
-                        .financeDao
-                        .upsertBudgetCategory(
-                          id: existing?.id,
-                          householdId: householdId,
-                          name: name,
-                          priority: priority,
-                          monthlyLimit: limit,
-                          targetAmount: target,
-                          categoryKind: categoryKind,
-                          iconKey: switch (categoryKind) {
-                            'SAVING_FUND' => 'savings',
-                            'INSTALLMENT' => 'credit_score',
-                            _ => (existing?.iconKey == 'savings' ||
-                                    existing?.iconKey == 'credit_score')
-                                ? 'wallet'
-                                : (existing?.iconKey ?? 'wallet'),
-                          },
-                        );
+                    final db = ref.read(appDatabaseProvider);
+                    final notif = ref.read(notificationServiceProvider);
+                    final savedCatId = await db.financeDao.upsertBudgetCategory(
+                      id: existing?.id,
+                      householdId: householdId,
+                      name: name,
+                      priority: priority,
+                      monthlyLimit: limit,
+                      targetAmount: target,
+                      categoryKind: categoryKind,
+                      iconKey: switch (categoryKind) {
+                        'SAVING_FUND' => 'savings',
+                        'INSTALLMENT' => 'credit_score',
+                        _ => (existing?.iconKey == 'savings' ||
+                                existing?.iconKey == 'credit_score')
+                            ? 'wallet'
+                            : (existing?.iconKey ?? 'wallet'),
+                      },
+                    );
+
+                    if ((categoryKind == 'SAVING_FUND' ||
+                            categoryKind == 'INSTALLMENT') &&
+                        autoBillReminder &&
+                        (limit > 0 || target > 0)) {
+                      final linkedInst =
+                          await db.billDao.upsertLinkedBillForCategory(
+                        householdId: householdId,
+                        categoryId: savedCatId,
+                        title: name,
+                        monthlyAmount: limit,
+                        categoryKind: categoryKind,
+                        targetAmount: target > 0 ? target : null,
+                        dueDay: reminderDay,
+                        reminderHour: reminderTime.hour,
+                        reminderMinute: reminderTime.minute,
+                      );
+                      if (linkedInst != null) {
+                        await notif.scheduleBillNotification(linkedInst);
+                      }
+                    } else {
+                      final removedIds = await db.billDao
+                          .softDeleteLinkedBillsForCategory(savedCatId);
+                      for (final id in removedIds) {
+                        await notif.cancelBillNotification(id);
+                      }
+                    }
+
                     unawaited(ref.read(syncServiceProvider).flushOutbox());
                     if (ctx.mounted) Navigator.of(ctx).pop();
                   },

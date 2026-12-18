@@ -205,8 +205,8 @@ class ReportsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   _ReportLine(
-                    label: 'Pengeluaran Tertunaikan Bulan Ini',
-                    amount: wf.totalSpent,
+                    label: 'Pengeluaran & Tabungan Bulan Ini',
+                    amount: wf.totalOutflow,
                     color: AppColors.overTerracotta,
                   ),
                   const SizedBox(height: 6),
@@ -498,19 +498,19 @@ class ReportsScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   _TierProgress(
                     priority: BudgetPriority.p1,
-                    spent: wf.p1.spent,
+                    spent: wf.p1.totalRealized,
                     limit: wf.p1.budgetLimit,
                   ),
                   const SizedBox(height: 12),
                   _TierProgress(
                     priority: BudgetPriority.p2,
-                    spent: wf.p2.spent,
+                    spent: wf.p2.totalRealized,
                     limit: wf.p2.budgetLimit,
                   ),
                   const SizedBox(height: 12),
                   _TierProgress(
                     priority: BudgetPriority.p3,
-                    spent: wf.p3.spent,
+                    spent: wf.p3.totalRealized,
                     limit: wf.p3.budgetLimit,
                   ),
                   const Divider(height: 20),
@@ -524,7 +524,7 @@ class ReportsScreen extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '${MoneyFormatter.formatIdr(wf.totalSpent)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
+                        '${MoneyFormatter.formatIdr(wf.totalOutflow)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
                         style: textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: AppColors.primarySage,
@@ -534,7 +534,7 @@ class ReportsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   BudgetProgressBar(
-                    spent: wf.totalSpent,
+                    spent: wf.totalOutflow,
                     limit: wf.totalBudgeted,
                   ),
                 ],

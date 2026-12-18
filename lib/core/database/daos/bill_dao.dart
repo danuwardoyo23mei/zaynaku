@@ -331,6 +331,366 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
     return updated;
   }
 
+  Future<BillTemplate?> getBillTemplateByCategoryId(String categoryId) {
+    return (select(billTemplates)
+          ..where(
+            (t) => t.categoryId.equals(categoryId) & t.deletedAt.isNull(),
+          )
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  /// Creates or updates a monthly BillTemplate + active BillInstance linked to a
+  /// SAVING_FUND or INSTALLMENT budget category so users automatically get reminders.
+  Future<BillInstance?> upsertLinkedBillForCategory({
+    required String householdId,
+    required String categoryId,
+    required String title,
+    required int monthlyAmount,
+    required String categoryKind, // SAVING_FUND | INSTALLMENT
+    int? targetAmount,
+    int dueDay = 1,
+    int reminderHour = 8,
+    int reminderMinute = 0,
+    DateTime? now,
+  }) async {
+    if (monthlyAmount <= 0 && (targetAmount == null || targetAmount <= 0)) {
+      return null;
+    }
+
+    final cleanTitle = title.trim();
+    final estimated = monthlyAmount > 0 ? monthlyAmount : targetAmount!;
+    final billKind = categoryKind == 'INSTALLMENT' ? 'INSTALLMENT' : 'REGULAR';
+    final payoffTarget =
+        (categoryKind == 'INSTALLMENT' && targetAmount != null && targetAmount > 0)
+            ? targetAmount
+            : null;
+    final clampedDueDay = dueDay.clamp(1, 31);
+    final utcNow = (now ?? DateTime.now()).toUtc();
+
+    final existingTpl = await getBillTemplateByCategoryId(categoryId);
+    if (existingTpl == null) {
+      final created = await createBillWithInstance(
+        householdId: householdId,
+        title: cleanTitle,
+        estimatedAmount: estimated,
+        scheduleType: 'MONTHLY',
+        billKind: billKind,
+        totalPayoffAmount: payoffTarget,
+        categoryId: categoryId,
+        dueDay: clampedDueDay,
+        reminderHour: reminderHour,
+        reminderMinute: reminderMinute,
+        now: now,
+      );
+      return created.instance;
+    }
+
+    final nextDueLocal = BillScheduleCalculator.computeNextDueAt(
+      scheduleType: 'MONTHLY',
+      dueDay: clampedDueDay,
+      hour: reminderHour,
+      minute: reminderMinute,
+      now: now,
+    );
+    final nextPeriodKey = BillScheduleCalculator.periodKeyFor(
+      scheduleType: 'MONTHLY',
+      dueAt: nextDueLocal,
+    );
+
+    BillInstance? activeInstance;
+
+    await transaction(() async {
+      await (update(billTemplates)..where((t) => t.id.equals(existingTpl.id)))
+          .write(
+        BillTemplatesCompanion(
+          title: Value(cleanTitle),
+          estimatedAmount: Value(estimated),
+          billKind: Value(billKind),
+          totalPayoffAmount: Value(payoffTarget),
+          dueDay: Value(clampedDueDay),
+          reminderHour: Value(reminderHour),
+          reminderMinute: Value(reminderMinute),
+          isActive: const Value(true),
+          updatedAt: Value(utcNow),
+        ),
+      );
+
+      await _enqueueOutbox(
+        entityType: 'bill_templates',
+        entityId: existingTpl.id,
+        operation: 'UPSERT',
+        payload: {
+          'id': existingTpl.id,
+          'household_id': existingTpl.householdId,
+          'category_id': categoryId,
+          'title': cleanTitle,
+          'estimated_amount': estimated,
+          'bill_kind': billKind,
+          'total_payoff_amount': payoffTarget,
+          'paid_total_amount': existingTpl.paidTotalAmount,
+          'schedule_type': 'MONTHLY',
+          'due_day': clampedDueDay,
+          'due_weekday': null,
+          'due_date': null,
+          'reminder_hour': reminderHour,
+          'reminder_minute': reminderMinute,
+          'is_active': true,
+          'updated_at': utcNow.toIso8601String(),
+        },
+      );
+
+      final unpaidInstances = await (select(billInstances)
+            ..where(
+              (b) =>
+                  b.templateId.equals(existingTpl.id) &
+                  b.deletedAt.isNull() &
+                  b.status.isNotValue('PAID'),
+            )
+            ..orderBy([(b) => OrderingTerm.desc(b.dueAt)]))
+          .get();
+
+      if (unpaidInstances.isNotEmpty) {
+        for (final inst in unpaidInstances) {
+          final updatedDueLocal = BillScheduleCalculator.computeNextDueAt(
+            scheduleType: 'MONTHLY',
+            dueDay: clampedDueDay,
+            hour: reminderHour,
+            minute: reminderMinute,
+            now: DateTime(inst.dueAt.toLocal().year, inst.dueAt.toLocal().month, 1),
+          );
+          final nextInst = BillInstance(
+            id: inst.id,
+            householdId: inst.householdId,
+            templateId: inst.templateId,
+            categoryId: inst.categoryId,
+            title: cleanTitle,
+            estimatedAmount: estimated,
+            periodKey: inst.periodKey,
+            dueAt: inst.status == 'UPCOMING'
+                ? updatedDueLocal.toUtc()
+                : inst.dueAt,
+            status: inst.status,
+            snoozedUntil: inst.snoozedUntil,
+            paidTransactionId: inst.paidTransactionId,
+            updatedBy: inst.updatedBy,
+            createdAt: inst.createdAt,
+            updatedAt: utcNow,
+            deletedAt: inst.deletedAt,
+          );
+          await (update(billInstances)..where((b) => b.id.equals(inst.id)))
+              .write(
+            BillInstancesCompanion(
+              title: Value(cleanTitle),
+              estimatedAmount: Value(estimated),
+              dueAt: Value(nextInst.dueAt),
+              updatedAt: Value(utcNow),
+            ),
+          );
+          await _enqueueBillInstanceOutbox(nextInst, utcNow);
+          activeInstance ??= nextInst;
+        }
+      } else {
+        final instanceId = _uuid.v4();
+        final createdInst = BillInstance(
+          id: instanceId,
+          householdId: existingTpl.householdId,
+          templateId: existingTpl.id,
+          categoryId: categoryId,
+          title: cleanTitle,
+          estimatedAmount: estimated,
+          periodKey: nextPeriodKey,
+          dueAt: nextDueLocal.toUtc(),
+          status: 'UPCOMING',
+          snoozedUntil: null,
+          paidTransactionId: null,
+          updatedBy: null,
+          createdAt: utcNow,
+          updatedAt: utcNow,
+          deletedAt: null,
+        );
+        await into(billInstances).insert(
+          BillInstancesCompanion.insert(
+            id: instanceId,
+            householdId: existingTpl.householdId,
+            templateId: existingTpl.id,
+            categoryId: Value(categoryId),
+            title: cleanTitle,
+            estimatedAmount: Value(estimated),
+            periodKey: nextPeriodKey,
+            dueAt: nextDueLocal.toUtc(),
+            status: const Value('UPCOMING'),
+            createdAt: Value(utcNow),
+            updatedAt: Value(utcNow),
+          ),
+        );
+        await _enqueueBillInstanceOutbox(createdInst, utcNow);
+        activeInstance = createdInst;
+      }
+    });
+
+    return activeInstance;
+  }
+
+  /// Soft-deletes a bill instance (and optionally its recurring template & unpaid siblings).
+  /// Returns all deleted BillInstance IDs so local notifications can be cancelled.
+  Future<List<String>> deleteBill({
+    required String billInstanceId,
+    bool deleteSeries = true,
+  }) async {
+    final target = await getBillInstanceById(billInstanceId);
+    if (target == null || target.deletedAt != null) return const [];
+
+    final utcNow = DateTime.now().toUtc();
+    final deletedInstanceIds = <String>[];
+
+    await transaction(() async {
+      if (deleteSeries) {
+        await (update(billTemplates)
+              ..where((t) => t.id.equals(target.templateId)))
+            .write(
+          BillTemplatesCompanion(
+            isActive: const Value(false),
+            deletedAt: Value(utcNow),
+            updatedAt: Value(utcNow),
+          ),
+        );
+        await _enqueueOutbox(
+          entityType: 'bill_templates',
+          entityId: target.templateId,
+          operation: 'DELETE',
+          payload: {
+            'id': target.templateId,
+            'is_active': false,
+            'deleted_at': utcNow.toIso8601String(),
+            'updated_at': utcNow.toIso8601String(),
+          },
+        );
+
+        final siblings = await (select(billInstances)
+              ..where(
+                (b) =>
+                    b.templateId.equals(target.templateId) &
+                    b.deletedAt.isNull() &
+                    (b.id.equals(billInstanceId) | b.status.isNotValue('PAID')),
+              ))
+            .get();
+        for (final inst in siblings) {
+          await (update(billInstances)..where((b) => b.id.equals(inst.id)))
+              .write(
+            BillInstancesCompanion(
+              deletedAt: Value(utcNow),
+              updatedAt: Value(utcNow),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'bill_instances',
+            entityId: inst.id,
+            operation: 'DELETE',
+            payload: {
+              'id': inst.id,
+              'deleted_at': utcNow.toIso8601String(),
+              'updated_at': utcNow.toIso8601String(),
+            },
+          );
+          deletedInstanceIds.add(inst.id);
+        }
+      } else {
+        await (update(billInstances)
+              ..where((b) => b.id.equals(billInstanceId)))
+            .write(
+          BillInstancesCompanion(
+            deletedAt: Value(utcNow),
+            updatedAt: Value(utcNow),
+          ),
+        );
+        await _enqueueOutbox(
+          entityType: 'bill_instances',
+          entityId: billInstanceId,
+          operation: 'DELETE',
+          payload: {
+            'id': billInstanceId,
+            'deleted_at': utcNow.toIso8601String(),
+            'updated_at': utcNow.toIso8601String(),
+          },
+        );
+        deletedInstanceIds.add(billInstanceId);
+      }
+    });
+
+    return deletedInstanceIds;
+  }
+
+  /// Soft-deletes any linked BillTemplates and unpaid BillInstances for a budget category.
+  /// Returns deleted instance IDs for notification cleanup.
+  Future<List<String>> softDeleteLinkedBillsForCategory(
+    String categoryId,
+  ) async {
+    final templates = await (select(billTemplates)
+          ..where(
+            (t) => t.categoryId.equals(categoryId) & t.deletedAt.isNull(),
+          ))
+        .get();
+    if (templates.isEmpty) return const [];
+
+    final utcNow = DateTime.now().toUtc();
+    final deletedInstanceIds = <String>[];
+
+    await transaction(() async {
+      for (final tpl in templates) {
+        await (update(billTemplates)..where((t) => t.id.equals(tpl.id))).write(
+          BillTemplatesCompanion(
+            isActive: const Value(false),
+            deletedAt: Value(utcNow),
+            updatedAt: Value(utcNow),
+          ),
+        );
+        await _enqueueOutbox(
+          entityType: 'bill_templates',
+          entityId: tpl.id,
+          operation: 'DELETE',
+          payload: {
+            'id': tpl.id,
+            'is_active': false,
+            'deleted_at': utcNow.toIso8601String(),
+            'updated_at': utcNow.toIso8601String(),
+          },
+        );
+
+        final unpaid = await (select(billInstances)
+              ..where(
+                (b) =>
+                    b.templateId.equals(tpl.id) &
+                    b.deletedAt.isNull() &
+                    b.status.isNotValue('PAID'),
+              ))
+            .get();
+        for (final inst in unpaid) {
+          await (update(billInstances)..where((b) => b.id.equals(inst.id)))
+              .write(
+            BillInstancesCompanion(
+              deletedAt: Value(utcNow),
+              updatedAt: Value(utcNow),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'bill_instances',
+            entityId: inst.id,
+            operation: 'DELETE',
+            payload: {
+              'id': inst.id,
+              'deleted_at': utcNow.toIso8601String(),
+              'updated_at': utcNow.toIso8601String(),
+            },
+          );
+          deletedInstanceIds.add(inst.id);
+        }
+      }
+    });
+
+    return deletedInstanceIds;
+  }
+
   /// Generates the next recurring BillInstance when a WEEKLY/MONTHLY bill is paid,
   /// unless it is an INSTALLMENT that has already reached its total payoff (Nominal Lunas).
   Future<BillInstance?> ensureNextRecurringInstance(String paidInstanceId) async {

@@ -319,7 +319,7 @@ class HomeScreen extends ConsumerWidget {
                       Expanded(
                         child: _BalanceDetailTile(
                           title: 'Total Pengeluaran',
-                          amount: summary.totalSpent,
+                          amount: summary.totalOutflow,
                           color: AppColors.overTerracotta,
                           icon: Icons.north_east_rounded,
                           onTapDetail: () => _showExpenseByPrioritySheet(
@@ -594,19 +594,19 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   _PriorityRow(
                     priority: BudgetPriority.p1,
-                    spent: summary.p1.spent,
+                    spent: summary.p1.totalRealized,
                     limit: summary.p1.budgetLimit,
                   ),
                   const SizedBox(height: 12),
                   _PriorityRow(
                     priority: BudgetPriority.p2,
-                    spent: summary.p2.spent,
+                    spent: summary.p2.totalRealized,
                     limit: summary.p2.budgetLimit,
                   ),
                   const SizedBox(height: 12),
                   _PriorityRow(
                     priority: BudgetPriority.p3,
-                    spent: summary.p3.spent,
+                    spent: summary.p3.totalRealized,
                     limit: summary.p3.budgetLimit,
                   ),
                   const Divider(height: 20),
@@ -622,10 +622,10 @@ class HomeScreen extends ConsumerWidget {
                       Row(
                         children: [
                           MoneyText(
-                            amount: summary.totalSpent,
+                            amount: summary.totalOutflow,
                             style: textTheme.bodySmall,
                             color: summary.totalBudgeted > 0 &&
-                                    summary.totalSpent > summary.totalBudgeted
+                                    summary.totalOutflow > summary.totalBudgeted
                                 ? AppColors.overTerracotta
                                 : null,
                           ),
@@ -643,7 +643,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   BudgetProgressBar(
-                    spent: summary.totalSpent,
+                    spent: summary.totalOutflow,
                     limit: summary.totalBudgeted,
                   ),
                 ],
@@ -881,7 +881,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Total Pengeluaran: ${MoneyFormatter.formatIdr(summary.totalSpent)}',
+                  'Total Pengeluaran & Tabungan: ${MoneyFormatter.formatIdr(summary.totalOutflow)}',
                   style: Theme.of(ctx).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
@@ -1237,7 +1237,7 @@ class _PriorityBreakdownCard extends StatelessWidget {
             children: [
               PriorityBadge(priority: priority),
               MoneyText(
-                amount: tierSummary.spent,
+                amount: tierSummary.totalRealized,
                 color: priority.color,
               ),
             ],
@@ -1257,12 +1257,14 @@ class _PriorityBreakdownCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        item.category.name,
+                        item.savedInPeriod > 0
+                            ? '${item.category.name} (Tabungan)'
+                            : item.category.name,
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
                     MoneyText(
-                      amount: item.spent,
+                      amount: item.totalRealized,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],

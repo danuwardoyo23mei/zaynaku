@@ -43,7 +43,9 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
   String? _selectedAccountId;
   String? _selectedToAccountId;
   String? _receiptPath;
-  bool _deductAccountOnSaving = false;
+  bool _deductAccountOnSaving = true;
+  bool _deductAccountOnExpense = true;
+  bool _didAutoDetectBillTxType = false;
   bool _saving = false;
 
   @override
@@ -52,7 +54,10 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
     _amount = widget.initialAmount;
     _selectedCategoryId = widget.initialCategoryId;
     _noteController = TextEditingController(text: widget.initialNote);
-    _txType = widget.billInstanceId != null ? 'EXPENSE' : widget.initialTxType;
+    _txType = widget.initialTxType;
+    if (widget.initialNote.startsWith('Pakai ')) {
+      _deductAccountOnExpense = false;
+    }
   }
 
   @override
@@ -117,6 +122,22 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
 
     try {
       final db = ref.read(appDatabaseProvider);
+      final categories =
+          ref.read(categorySpendingProvider).valueOrNull ?? const [];
+      final isSelectedSavingFund = _txType == 'EXPENSE' &&
+          categories.any(
+            (c) =>
+                c.category.id == _selectedCategoryId &&
+                c.category.categoryKind == 'SAVING_FUND',
+          );
+      final effectiveAccountId = switch (_txType) {
+        'SAVING_IN' => _deductAccountOnSaving ? _selectedAccountId : null,
+        'EXPENSE' =>
+          (isSelectedSavingFund && !_deductAccountOnExpense)
+              ? null
+              : _selectedAccountId,
+        _ => _selectedAccountId,
+      };
       await db.financeDao.addTransaction(
         householdId: householdId,
         txType: _txType,
@@ -124,9 +145,7 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
         categoryId: (_txType == 'EXPENSE' || _txType == 'SAVING_IN')
             ? _selectedCategoryId
             : null,
-        accountId: (_txType == 'SAVING_IN' && !_deductAccountOnSaving)
-            ? null
-            : _selectedAccountId,
+        accountId: effectiveAccountId,
         toAccountId: _txType == 'TRANSFER' ? _selectedToAccountId : null,
         billInstanceId: widget.billInstanceId,
         receiptPath: _txType == 'EXPENSE' ? _receiptPath : null,
@@ -176,6 +195,22 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
     final savingCategories = categories
         .where((c) => c.category.categoryKind == 'SAVING_FUND')
         .toList();
+
+    // Auto-switch bill payments tied to a SAVING_FUND category into SAVING_IN
+    // so paying from Tagihan directly updates Monitor Dana Tabungan & Tujuan.
+    if (widget.billInstanceId != null &&
+        !_didAutoDetectBillTxType &&
+        categories.isNotEmpty) {
+      _didAutoDetectBillTxType = true;
+      final isSavingBill = savingCategories.any(
+        (c) => c.category.id == _selectedCategoryId,
+      );
+      if (isSavingBill && _txType != 'SAVING_IN') {
+        _txType = 'SAVING_IN';
+        _deductAccountOnSaving = true;
+      }
+    }
+
     final selectableCategories =
         _txType == 'SAVING_IN' && savingCategories.isNotEmpty
             ? savingCategories
@@ -198,6 +233,14 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
         accounts.length > 1) {
       _selectedToAccountId = accounts[1].id;
     }
+
+    final isSelectedSavingFundOnExpense = _txType == 'EXPENSE' &&
+        savingCategories.any((c) => c.category.id == _selectedCategoryId);
+    final showAccountDropdown = switch (_txType) {
+      'SAVING_IN' => _deductAccountOnSaving,
+      'EXPENSE' => !isSelectedSavingFundOnExpense || _deductAccountOnExpense,
+      _ => true,
+    };
 
     final amountColor = switch (_txType) {
       'INCOME' => AppColors.safeGreen,
@@ -252,7 +295,9 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Pembayaran Tagihan • Pilih sumber dana pembayarannya',
+                            _txType == 'SAVING_IN'
+                                ? 'Setoran Tabungan/Tujuan • Terhubung ke Monitor Dana Tabungan'
+                                : 'Pembayaran Tagihan • Pilih sumber dana pembayarannya',
                             style: textTheme.bodySmall?.copyWith(
                               color: AppColors.primarySage,
                               fontWeight: FontWeight.w600,
@@ -360,10 +405,27 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     title: const Text('Potong saldo sumber dana'),
+                    subtitle: const Text(
+                      'Dana dipindahkan keluar dari saldo kantong menuju pos tabungan',
+                    ),
                     value: _deductAccountOnSaving,
                     onChanged: (v) => setState(() => _deductAccountOnSaving = v),
                   ),
-                if (_txType != 'SAVING_IN' || _deductAccountOnSaving) ...[
+                if (isSelectedSavingFundOnExpense)
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Potong saldo kantong dana'),
+                    subtitle: Text(
+                      _deductAccountOnExpense
+                          ? 'Mengurangi kantong dana langsung'
+                          : 'Memakai saldo dana tabungan yang sudah disisihkan sebelumnya',
+                    ),
+                    value: _deductAccountOnExpense,
+                    onChanged: (v) =>
+                        setState(() => _deductAccountOnExpense = v),
+                  ),
+                if (showAccountDropdown) ...[
                   const SizedBox(height: 6),
                   SearchableDropdownField<String>(
                     label: switch (_txType) {

@@ -80,13 +80,13 @@ abstract final class AchievementCalculator {
         .where((c) => c.category.priority == 1)
         .length;
     final p1Safe = waterfall.p1.budgetLimit > 0 &&
-        waterfall.p1.spent > 0 &&
+        waterfall.p1.totalRealized > 0 &&
         p1OverCount == 0;
 
-    // 4. Monthly positive cashflow (must have both realized income and spending)
+    // 4. Monthly positive cashflow (must have both realized income and outflow)
     final cashflowOk = waterfall.totalReceivedIncome > 0 &&
-        waterfall.totalSpent > 0 &&
-        waterfall.totalSpent <= waterfall.totalReceivedIncome;
+        waterfall.totalOutflow > 0 &&
+        waterfall.totalOutflow <= waterfall.totalReceivedIncome;
 
     return [
       AchievementEvaluation(

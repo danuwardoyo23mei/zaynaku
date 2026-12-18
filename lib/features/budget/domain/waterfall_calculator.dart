@@ -16,8 +16,10 @@ class PriorityTierSummary {
   final int spent;
   final int saved;
 
-  int get remaining => budgetLimit - spent;
-  bool get isOverBudget => budgetLimit > 0 ? spent > budgetLimit : spent > 0;
+  int get totalRealized => spent + saved;
+  int get remaining => budgetLimit - totalRealized;
+  bool get isOverBudget =>
+      budgetLimit > 0 ? totalRealized > budgetLimit : totalRealized > 0;
 }
 
 class WaterfallSummary {
@@ -59,7 +61,9 @@ class WaterfallSummary {
   int get totalPlannedIncome => totalReceivedIncome + totalEstimatedPending;
   int get totalBudgeted => p1.budgetLimit + p2.budgetLimit + p3.budgetLimit;
   int get totalSpent => p1.spent + p2.spent + p3.spent;
-  int get monthlyNetCashflow => totalReceivedIncome - totalSpent;
+  int get totalSaved => p1.saved + p2.saved + p3.saved;
+  int get totalOutflow => totalSpent + totalSaved;
+  int get monthlyNetCashflow => totalReceivedIncome - totalOutflow;
 
   /// Planned monthly cashflow surplus/deficit: planned income minus monthly budget plans.
   int get plannedCashflowSurplus => totalPlannedIncome - totalBudgeted;
@@ -142,7 +146,7 @@ abstract final class WaterfallCalculator {
       // Strictly use monthlyLimit (monthly expense limit or monthly saving/installment plan),
       // never targetAmount (overall reference target).
       final limit = item.category.monthlyLimit;
-      final spent = item.spent;
+      final spent = item.cashflowSpent;
       final saved = item.savedInPeriod;
       switch (item.category.priority) {
         case 1:

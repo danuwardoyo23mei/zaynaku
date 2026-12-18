@@ -13,11 +13,20 @@ class CategorySpendingView {
     required this.category,
     required this.spent,
     this.savedInPeriod = 0,
+    this.accountSpent,
   });
 
   final BudgetCategory category;
   final int spent;
   final int savedInPeriod;
+  final int? accountSpent;
+
+  /// Expense outflow impacting monthly cashflow (excludes SAVING_FUND drawdowns
+  /// that have no funding account so `- Pakai` from collected savings doesn't double-count).
+  int get cashflowSpent => accountSpent ?? spent;
+
+  /// Combined monthly realization (EXPENSE + SAVING_IN).
+  int get totalRealized => cashflowSpent + savedInPeriod;
 }
 
 class SavingFundView {
@@ -684,6 +693,59 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'updated_at': now.toIso8601String(),
         },
       );
+      // Keep any mirrored INCOME transaction in sync with edited IncomeEntry.
+      final mirroredTx = await _findMirroredIncomeTransaction(existing);
+      if (mirroredTx != null) {
+        if (isReceived) {
+          await (update(transactions)..where((t) => t.id.equals(mirroredTx.id)))
+              .write(
+            TransactionsCompanion(
+              accountId: Value(newAcc),
+              amount: Value(amount),
+              note: Value(cleanTitle),
+              updatedAt: Value(now),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'transactions',
+            entityId: mirroredTx.id,
+            operation: 'UPSERT',
+            payload: {
+              'id': mirroredTx.id,
+              'household_id': mirroredTx.householdId,
+              'category_id': mirroredTx.categoryId,
+              'account_id': newAcc,
+              'to_account_id': mirroredTx.toAccountId,
+              'bill_instance_id': mirroredTx.billInstanceId,
+              'tx_type': mirroredTx.txType,
+              'amount': amount,
+              'note': cleanTitle,
+              'occurred_at': mirroredTx.occurredAt.toIso8601String(),
+              'mutation_id': mirroredTx.mutationId ?? _uuid.v4(),
+              'updated_at': now.toIso8601String(),
+            },
+          );
+        } else {
+          await (update(transactions)..where((t) => t.id.equals(mirroredTx.id)))
+              .write(
+            TransactionsCompanion(
+              deletedAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'transactions',
+            entityId: mirroredTx.id,
+            operation: 'DELETE',
+            payload: {
+              'id': mirroredTx.id,
+              'deleted_at': now.toIso8601String(),
+              'updated_at': now.toIso8601String(),
+            },
+          );
+        }
+      }
+
       await _touchActivityDate(now);
     });
   }
@@ -719,6 +781,28 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           'updated_at': now.toIso8601String(),
         },
       );
+
+      // Soft-delete any mirrored INCOME transaction so saldo & daftar transaksi stay in sync.
+      final mirroredTx = await _findMirroredIncomeTransaction(existing);
+      if (mirroredTx != null) {
+        await (update(transactions)..where((t) => t.id.equals(mirroredTx.id)))
+            .write(
+          TransactionsCompanion(
+            deletedAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+        await _enqueueOutbox(
+          entityType: 'transactions',
+          entityId: mirroredTx.id,
+          operation: 'DELETE',
+          payload: {
+            'id': mirroredTx.id,
+            'deleted_at': now.toIso8601String(),
+            'updated_at': now.toIso8601String(),
+          },
+        );
+      }
     });
   }
 
@@ -765,6 +849,7 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         bc.updated_at AS bc_updated_at,
         bc.deleted_at AS bc_deleted_at,
         COALESCE(SUM(CASE WHEN t.tx_type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS total_spent,
+        COALESCE(SUM(CASE WHEN t.tx_type = 'EXPENSE' AND (bc.category_kind != 'SAVING_FUND' OR (t.account_id IS NOT NULL AND t.account_id != '')) THEN t.amount ELSE 0 END), 0) AS total_account_spent,
         COALESCE(SUM(CASE WHEN t.tx_type = 'SAVING_IN' THEN t.amount ELSE 0 END), 0) AS total_saved
       FROM budget_categories bc
       LEFT JOIN transactions t
@@ -795,12 +880,14 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
               category: category,
               spent: row.read<int>('total_spent'),
               savedInPeriod: row.read<int>('total_saved'),
+              accountSpent: row.read<int>('total_account_spent'),
             );
           }).toList(),
         );
   }
 
-  /// Watches period EXPENSE transactions that are not linked to any FundingAccount.
+  /// Watches period EXPENSE transactions that are not linked to any FundingAccount
+  /// (excluding SAVING_FUND drawdowns which already deducted funds on SAVING_IN).
   Stream<int> watchUnlinkedExpenseTotal({
     required String householdId,
     required DateTime periodStart,
@@ -808,21 +895,23 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
   }) {
     final query = customSelect(
       '''
-      SELECT COALESCE(SUM(amount), 0) AS total
-      FROM transactions
-      WHERE household_id = ?
-        AND tx_type = 'EXPENSE'
-        AND deleted_at IS NULL
-        AND occurred_at >= ?
-        AND occurred_at < ?
-        AND (account_id IS NULL OR account_id = '')
+      SELECT COALESCE(SUM(t.amount), 0) AS total
+      FROM transactions t
+      LEFT JOIN budget_categories bc ON bc.id = t.category_id
+      WHERE t.household_id = ?
+        AND t.tx_type = 'EXPENSE'
+        AND t.deleted_at IS NULL
+        AND t.occurred_at >= ?
+        AND t.occurred_at < ?
+        AND (t.account_id IS NULL OR t.account_id = '')
+        AND (bc.category_kind IS NULL OR bc.category_kind != 'SAVING_FUND')
       ''',
       variables: [
         Variable.withString(householdId),
         Variable.withDateTime(periodStart.toUtc()),
         Variable.withDateTime(periodEndExclusive.toUtc()),
       ],
-      readsFrom: {transactions},
+      readsFrom: {transactions, budgetCategories},
     );
 
     return query.watchSingle().map((row) => row.read<int>('total'));
@@ -1227,14 +1316,20 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         }
       }
 
-      // If this is quick-input INCOME, also mirror a RECEIVED income entry so reports stay unified.
+      // If this is quick-input INCOME, also mirror a RECEIVED income entry with the SAME UUID
+      // so deleting/editing from either Transaksi or Pemasukan stays strictly synchronized.
       if (txType == 'INCOME') {
-        final periodMonth = PeriodHelper.currentPeriodMonth(now: txTime.toLocal());
-        final incomeId = _uuid.v4();
+        final hh = await (db.select(db.households)
+              ..where((h) => h.id.equals(householdId)))
+            .getSingleOrNull();
+        final periodMonth = PeriodHelper.currentPeriodMonth(
+          monthStartDay: hh?.monthStartDay ?? 1,
+          now: txTime.toLocal(),
+        );
         final incomeTitle = note.trim().isEmpty ? 'Pemasukan Tambahan' : note.trim();
         await into(incomeEntries).insert(
           IncomeEntriesCompanion.insert(
-            id: incomeId,
+            id: id,
             householdId: householdId,
             accountId: Value(accountId),
             title: incomeTitle,
@@ -1250,10 +1345,10 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         );
         await _enqueueOutbox(
           entityType: 'income_entries',
-          entityId: incomeId,
+          entityId: id,
           operation: 'UPSERT',
           payload: {
-            'id': incomeId,
+            'id': id,
             'household_id': householdId,
             'source_id': null,
             'account_id': accountId,
@@ -1323,6 +1418,115 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
           await _adjustAccountBalance(existing.accountId, existing.amount, now);
         case 'INVEST_IN':
           await _adjustAccountBalance(existing.accountId, existing.amount, now);
+      }
+
+      // If deleting an INCOME transaction, also remove its mirrored IncomeEntry so
+      // Pemasukan page stays synchronized and never double-subtracts the account balance.
+      if (existing.txType == 'INCOME') {
+        final mirroredIncome = await _findMirroredIncomeEntry(existing);
+        if (mirroredIncome != null) {
+          await (update(incomeEntries)
+                ..where((i) => i.id.equals(mirroredIncome.id)))
+              .write(
+            IncomeEntriesCompanion(
+              deletedAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'income_entries',
+            entityId: mirroredIncome.id,
+            operation: 'DELETE',
+            payload: {
+              'id': mirroredIncome.id,
+              'deleted_at': now.toIso8601String(),
+              'updated_at': now.toIso8601String(),
+            },
+          );
+        }
+      }
+
+      // If deleting a bill payment transaction, restore the BillInstance back to UPCOMING
+      // and decrement INSTALLMENT paidTotalAmount if applicable.
+      if (existing.billInstanceId != null &&
+          existing.billInstanceId!.isNotEmpty) {
+        final bill = await (select(billInstances)
+              ..where((b) => b.id.equals(existing.billInstanceId!)))
+            .getSingleOrNull();
+        if (bill != null &&
+            bill.deletedAt == null &&
+            bill.paidTransactionId == existing.id) {
+          await (update(billInstances)..where((b) => b.id.equals(bill.id)))
+              .write(
+            BillInstancesCompanion(
+              status: const Value('UPCOMING'),
+              paidTransactionId: const Value(null),
+              updatedAt: Value(now),
+            ),
+          );
+          await _enqueueOutbox(
+            entityType: 'bill_instances',
+            entityId: bill.id,
+            operation: 'UPSERT',
+            payload: {
+              'id': bill.id,
+              'household_id': bill.householdId,
+              'template_id': bill.templateId,
+              'category_id': bill.categoryId,
+              'title': bill.title,
+              'estimated_amount': bill.estimatedAmount,
+              'period_key': bill.periodKey,
+              'due_at': bill.dueAt.toIso8601String(),
+              'status': 'UPCOMING',
+              'snoozed_until': null,
+              'paid_transaction_id': null,
+              'updated_at': now.toIso8601String(),
+            },
+          );
+
+          final tpl = await (select(billTemplates)
+                ..where((t) => t.id.equals(bill.templateId)))
+              .getSingleOrNull();
+          if (tpl != null && tpl.billKind == 'INSTALLMENT') {
+            final nextPaid = (tpl.paidTotalAmount - existing.amount)
+                .clamp(0, tpl.paidTotalAmount);
+            final stillActive = tpl.deletedAt == null &&
+                (tpl.totalPayoffAmount == null ||
+                    tpl.totalPayoffAmount! <= 0 ||
+                    nextPaid < tpl.totalPayoffAmount!);
+            await (update(billTemplates)..where((t) => t.id.equals(tpl.id)))
+                .write(
+              BillTemplatesCompanion(
+                paidTotalAmount: Value(nextPaid),
+                isActive: Value(stillActive),
+                updatedAt: Value(now),
+              ),
+            );
+            await _enqueueOutbox(
+              entityType: 'bill_templates',
+              entityId: tpl.id,
+              operation: 'UPSERT',
+              payload: {
+                'id': tpl.id,
+                'household_id': tpl.householdId,
+                'category_id': tpl.categoryId,
+                'title': tpl.title,
+                'estimated_amount': tpl.estimatedAmount,
+                'bill_kind': tpl.billKind,
+                'total_payoff_amount': tpl.totalPayoffAmount,
+                'paid_total_amount': nextPaid,
+                'schedule_type': tpl.scheduleType,
+                'due_day': tpl.dueDay,
+                'due_weekday': tpl.dueWeekday,
+                'due_date': tpl.dueDate?.toIso8601String(),
+                'reminder_hour': tpl.reminderHour,
+                'reminder_minute': tpl.reminderMinute,
+                'is_active': stillActive,
+                'updated_at': now.toIso8601String(),
+              },
+            );
+          }
+        }
       }
 
       await _enqueueOutbox(
@@ -1487,5 +1691,71 @@ class FinanceDao extends DatabaseAccessor<AppDatabase> with _$FinanceDaoMixin {
         updatedAt: Value(utcNow),
       ),
     );
+  }
+
+  Future<IncomeEntry?> _findMirroredIncomeEntry(Transaction tx) async {
+    final byId = await (select(incomeEntries)
+          ..where((i) => i.id.equals(tx.id) & i.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (byId != null) return byId;
+
+    final expectedTitle =
+        tx.note.trim().isEmpty ? 'Pemasukan Tambahan' : tx.note.trim();
+    final minTime = tx.occurredAt.subtract(const Duration(seconds: 10));
+    final maxTime = tx.occurredAt.add(const Duration(seconds: 10));
+    final candidates = await (select(incomeEntries)
+          ..where(
+            (i) =>
+                i.householdId.equals(tx.householdId) &
+                i.deletedAt.isNull() &
+                i.status.equals('RECEIVED') &
+                i.amount.equals(tx.amount) &
+                i.title.equals(expectedTitle),
+          ))
+        .get();
+    for (final c in candidates) {
+      if ((c.accountId ?? '') != (tx.accountId ?? '')) continue;
+      final rec = c.receivedAt;
+      if (rec != null && !rec.isBefore(minTime) && !rec.isAfter(maxTime)) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  Future<Transaction?> _findMirroredIncomeTransaction(IncomeEntry entry) async {
+    final byId = await (select(transactions)
+          ..where(
+            (t) =>
+                t.id.equals(entry.id) &
+                t.txType.equals('INCOME') &
+                t.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (byId != null) return byId;
+
+    final rec = entry.receivedAt;
+    if (rec == null) return null;
+    final minTime = rec.subtract(const Duration(seconds: 10));
+    final maxTime = rec.add(const Duration(seconds: 10));
+    final candidates = await (select(transactions)
+          ..where(
+            (t) =>
+                t.householdId.equals(entry.householdId) &
+                t.txType.equals('INCOME') &
+                t.deletedAt.isNull() &
+                t.amount.equals(entry.amount),
+          ))
+        .get();
+    for (final c in candidates) {
+      if ((c.accountId ?? '') != (entry.accountId ?? '')) continue;
+      final txTitle =
+          c.note.trim().isEmpty ? 'Pemasukan Tambahan' : c.note.trim();
+      if (txTitle != entry.title.trim()) continue;
+      if (!c.occurredAt.isBefore(minTime) && !c.occurredAt.isAfter(maxTime)) {
+        return c;
+      }
+    }
+    return null;
   }
 }

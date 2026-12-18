@@ -20,7 +20,7 @@ abstract final class MonthlyReportExporter {
       ..writeln('Pemasukan Pasti (Masuk): ${MoneyFormatter.formatIdr(wf.fixedReceived)}')
       ..writeln('Pemasukan Tambahan (Masuk): ${MoneyFormatter.formatIdr(wf.variableReceived)}')
       ..writeln('Total Pemasukan Bulan Ini: ${MoneyFormatter.formatIdr(wf.totalReceivedIncome)}')
-      ..writeln('Pengeluaran Tertunaikan: ${MoneyFormatter.formatIdr(wf.totalSpent)}')
+      ..writeln('Pengeluaran & Tabungan Bulan Ini: ${MoneyFormatter.formatIdr(wf.totalOutflow)}')
       ..writeln('Total Saldo Tersedia: ${MoneyFormatter.formatIdr(report.availableCashBeforeBills)}')
       ..writeln('Tagihan Belum Tertunaikan: ${MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)}')
       ..writeln('Uang Bersih (Setelah Kewajiban): ${MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)}')
@@ -103,7 +103,7 @@ abstract final class MonthlyReportExporter {
           _pdfRow('Pemasukan Pasti (Terealisasi)', MoneyFormatter.formatIdr(wf.fixedReceived)),
           _pdfRow('Pemasukan Tambahan (Terealisasi)', MoneyFormatter.formatIdr(wf.variableReceived)),
           _pdfRow('Total Pemasukan Bulan Ini', MoneyFormatter.formatIdr(wf.totalReceivedIncome)),
-          _pdfRow('Pengeluaran Tertunaikan', MoneyFormatter.formatIdr(wf.totalSpent)),
+          _pdfRow('Pengeluaran & Tabungan Bulan Ini', MoneyFormatter.formatIdr(wf.totalOutflow)),
           _pdfRow('Total Saldo Tersedia', MoneyFormatter.formatIdr(report.availableCashBeforeBills)),
           _pdfRow('Tagihan Belum Tertunaikan', MoneyFormatter.formatIdr(report.totalUnpaidBillsAmount)),
           _pdfRow('Uang Bersih (Setelah Kewajiban)', MoneyFormatter.formatSignedIdr(report.safeBalanceAfterUnpaidBills)),
@@ -135,19 +135,19 @@ abstract final class MonthlyReportExporter {
           pw.SizedBox(height: 6),
           _pdfRow(
             'Prioritas 1 (Wajib)',
-            '${MoneyFormatter.formatIdr(wf.p1.spent)} / ${MoneyFormatter.formatIdr(wf.p1.budgetLimit)}',
+            '${MoneyFormatter.formatIdr(wf.p1.totalRealized)} / ${MoneyFormatter.formatIdr(wf.p1.budgetLimit)}',
           ),
           _pdfRow(
             'Prioritas 2 (Penting)',
-            '${MoneyFormatter.formatIdr(wf.p2.spent)} / ${MoneyFormatter.formatIdr(wf.p2.budgetLimit)}',
+            '${MoneyFormatter.formatIdr(wf.p2.totalRealized)} / ${MoneyFormatter.formatIdr(wf.p2.budgetLimit)}',
           ),
           _pdfRow(
             'Prioritas 3 (Fleksibel)',
-            '${MoneyFormatter.formatIdr(wf.p3.spent)} / ${MoneyFormatter.formatIdr(wf.p3.budgetLimit)}',
+            '${MoneyFormatter.formatIdr(wf.p3.totalRealized)} / ${MoneyFormatter.formatIdr(wf.p3.budgetLimit)}',
           ),
           _pdfRow(
             'Total Semua Anggaran',
-            '${MoneyFormatter.formatIdr(wf.totalSpent)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
+            '${MoneyFormatter.formatIdr(wf.totalOutflow)} / ${MoneyFormatter.formatIdr(wf.totalBudgeted)}',
           ),
           pw.SizedBox(height: 16),
           pw.Text(

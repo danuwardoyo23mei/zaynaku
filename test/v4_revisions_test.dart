@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -595,6 +595,208 @@ void main() {
     await notif.syncBillNotifications(const []);
     await notif.cancelBillNotification('non-existent');
     await notif.dispose();
+  });
+
+  test('BillDao.deleteBill removes bill instance & template and enqueues outbox', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final created = await db.billDao.createBillWithInstance(
+      householdId: hhId,
+      title: 'Internet Rumah',
+      estimatedAmount: 350000,
+      scheduleType: 'MONTHLY',
+      dueDay: 15,
+    );
+
+    var bills = await db.billDao.watchBillsWithTemplates(hhId).first;
+    expect(bills.length, 1);
+
+    final deletedIds = await db.billDao.deleteBill(
+      billInstanceId: created.instance.id,
+    );
+    expect(deletedIds, contains(created.instance.id));
+
+    bills = await db.billDao.watchBillsWithTemplates(hhId).first;
+    expect(bills, isEmpty);
+    final templates = await db.billDao.watchBillTemplates(hhId).first;
+    expect(templates, isEmpty);
+  });
+
+  test('SAVING_FUND & INSTALLMENT categories auto-sync bills and saving deposits deduct balance & count in outflow', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final (start, endExcl) = PeriodHelper.periodRange(period);
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+
+    await db.financeDao.upsertFundingAccount(
+      id: bank.id,
+      householdId: hhId,
+      name: bank.name,
+      accountType: bank.accountType,
+      balance: 5000000,
+    );
+
+    final eduCatId = await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Dana Pendidikan Anak',
+      priority: 2,
+      monthlyLimit: 1000000,
+      targetAmount: 20000000,
+      categoryKind: 'SAVING_FUND',
+    );
+    final linkedBill = await db.billDao.upsertLinkedBillForCategory(
+      householdId: hhId,
+      categoryId: eduCatId,
+      title: 'Dana Pendidikan Anak',
+      monthlyAmount: 1000000,
+      categoryKind: 'SAVING_FUND',
+      targetAmount: 20000000,
+      dueDay: 5,
+    );
+    expect(linkedBill, isNotNull);
+
+    // Pay saving bill: deducts Bank (5jt -> 4jt), marks bill PAID, updates SavingFund & Rincian Pengeluaran
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'SAVING_IN',
+      amount: 1000000,
+      categoryId: eduCatId,
+      accountId: bank.id,
+      billInstanceId: linkedBill!.id,
+      deductFromAccountOnSaving: true,
+      note: 'Setor Dana Pendidikan Anak',
+    );
+
+    final updatedAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(updatedAccounts.firstWhere((a) => a.id == bank.id).balance, 4000000);
+
+    final funds = await db.financeDao
+        .watchSavingFundsLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final eduFund = funds.firstWhere((f) => f.category.id == eduCatId);
+    expect(eduFund.totalCollected, 1000000);
+
+    final catSpending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final summary = WaterfallCalculator.compute(
+      incomes: const [],
+      categories: catSpending,
+      accounts: updatedAccounts,
+    );
+    expect(summary.totalOutflow, 1000000);
+    expect(summary.p2.totalRealized, 1000000);
+    expect(summary.safeToSpend, 4000000);
+
+    // Drawdown (- Pakai) from already-deposited saving fund (accountId: null)
+    // must reduce SavingFund.availableBalance without double-deducting safeToSpend or outflow.
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 300000,
+      categoryId: eduCatId,
+      note: 'Pakai Dana Pendidikan Anak',
+    );
+    final fundsAfterUse = await db.financeDao
+        .watchSavingFundsLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final eduAfterUse = fundsAfterUse.firstWhere((f) => f.category.id == eduCatId);
+    expect(eduAfterUse.totalCollected, 1000000);
+    expect(eduAfterUse.totalSpent, 300000);
+    expect(eduAfterUse.availableBalance, 700000);
+
+    final spendingAfterUse = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final unlinkedSpent = await db.financeDao
+        .watchUnlinkedExpenseTotal(
+          householdId: hhId,
+          periodStart: start,
+          periodEndExclusive: endExcl,
+        )
+        .first;
+    final summaryAfterUse = WaterfallCalculator.compute(
+      incomes: const [],
+      categories: spendingAfterUse,
+      accounts: updatedAccounts,
+      unlinkedSpent: unlinkedSpent,
+    );
+    expect(summaryAfterUse.totalOutflow, 1000000);
+    expect(summaryAfterUse.safeToSpend, 4000000);
+  });
+
+  test('Deleting quick-input INCOME transaction also removes mirrored IncomeEntry and keeps Tunai balance exact', () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final period = PeriodHelper.currentPeriodMonth();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+
+    // Initial Tunai 1.150.000 - expenses 489.000 = 661.000
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: 'Tunai',
+      accountType: 'CASH',
+      balance: 1150000,
+    );
+    final exp1 = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 489000,
+      categoryId: cats.first.id,
+      accountId: cash.id,
+      note: 'Belanja awal',
+    );
+    expect(exp1, isNotEmpty);
+
+    // Quick-input INCOME 300.000 + 400.000 -> Tunai becomes 1.361.000
+    final incTx1 = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 300000,
+      accountId: cash.id,
+      note: 'Tambahan 1',
+    );
+    final incTx2 = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 400000,
+      accountId: cash.id,
+      note: 'Tambahan 2',
+    );
+
+    var latestCash = (await db.financeDao.watchFundingAccounts(hhId).first)
+        .firstWhere((a) => a.id == cash.id);
+    expect(latestCash.balance, 1361000);
+    var entries = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    expect(entries.length, 2);
+
+    // Delete from Transaksi -> mirrored IncomeEntries must ALSO disappear, and Tunai returns cleanly to 661.000!
+    await db.financeDao.deleteTransaction(incTx1);
+    await db.financeDao.deleteTransaction(incTx2);
+
+    latestCash = (await db.financeDao.watchFundingAccounts(hhId).first)
+        .firstWhere((a) => a.id == cash.id);
+    expect(latestCash.balance, 661000);
+    entries = await db.financeDao.watchIncomeEntries(hhId, period).first;
+    expect(entries, isEmpty);
   });
 }
 
