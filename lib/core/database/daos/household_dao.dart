@@ -274,6 +274,8 @@ class HouseholdDao extends DatabaseAccessor<AppDatabase> with _$HouseholdDaoMixi
           'account_type': a.accountType,
           'purpose': a.purpose,
           'balance': a.balance,
+          'opening_balance': a.openingBalance,
+          'balance_as_of': a.balanceAsOf?.toIso8601String(),
           'icon_key': a.iconKey,
           'sort_order': a.sortOrder,
           'is_active': a.isActive,

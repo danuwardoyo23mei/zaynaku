@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/daos/finance_dao.dart';
 import '../../core/providers/app_providers.dart';
@@ -8,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
 import '../../core/utils/period_helper.dart';
 import '../../core/widgets/budget_progress_bar.dart';
+import '../../core/widgets/date_time_picker_field.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
 import '../../core/widgets/searchable_dropdown_field.dart';
@@ -273,6 +275,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
     var incomeType = existing?.incomeType ?? 'FIXED';
     var isReceived = existing != null ? existing.status == 'RECEIVED' : true;
+    var receivedAt = existing?.receivedAt?.toLocal() ?? DateTime.now();
     String? selectedAccountId = existing != null
         ? (accounts.any((a) => a.id == existing.accountId)
             ? existing.accountId
@@ -401,6 +404,16 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                   value: isReceived,
                   onChanged: (v) => setModalState(() => isReceived = v),
                 ),
+                if (isReceived) ...[
+                  const SizedBox(height: 8),
+                  DateTimePickerField(
+                    label: 'Tanggal & Jam Diterima',
+                    value: receivedAt,
+                    onChanged: (dt) {
+                      if (dt != null) setModalState(() => receivedAt = dt);
+                    },
+                  ),
+                ],
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: () async {
@@ -417,6 +430,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                         periodMonth: periodMonth,
                         amount: amount,
                         isReceived: isReceived,
+                        receivedAt: isReceived ? receivedAt : null,
                         accountId: selectedAccountId,
                       );
                     } else {
@@ -426,6 +440,7 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
                         incomeType: incomeType,
                         amount: amount,
                         isReceived: isReceived,
+                        receivedAt: isReceived ? receivedAt : null,
                         accountId: selectedAccountId,
                       );
                     }
@@ -454,45 +469,57 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
     final accounts = ref.read(fundingAccountsProvider).valueOrNull ?? const [];
     String? selectedAccountId = entry.accountId ??
         (accounts.isNotEmpty ? accounts.first.id : null);
+    var receivedAt = entry.receivedAt?.toLocal() ?? DateTime.now();
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Konfirmasi Dana Diterima'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Tandai "${entry.title}" sudah masuk?'),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                inputFormatters: [ThousandsSeparatorInputFormatter()],
-                decoration: const InputDecoration(
-                  labelText: 'Nominal Riil Diterima (Rp)',
-                ),
-              ),
-              if (accounts.isNotEmpty) ...[
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Tandai "${entry.title}" sudah masuk?'),
                 const SizedBox(height: 12),
-                SearchableDropdownField<String>(
-                  label: 'Masuk ke Sumber Dana',
-                  selectedValue: selectedAccountId,
-                  options: accounts
-                      .map(
-                        (a) => SearchableDropdownOption<String>(
-                          value: a.id,
-                          label: a.name,
-                          subtitle: FundingAccountStyle.typeLabel(a.accountType),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) =>
-                      setDialogState(() => selectedAccountId = v),
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal Riil Diterima (Rp)',
+                  ),
                 ),
+                const SizedBox(height: 12),
+                DateTimePickerField(
+                  label: 'Tanggal & Jam Diterima',
+                  value: receivedAt,
+                  onChanged: (dt) {
+                    if (dt != null) setDialogState(() => receivedAt = dt);
+                  },
+                ),
+                if (accounts.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SearchableDropdownField<String>(
+                    label: 'Masuk ke Sumber Dana',
+                    selectedValue: selectedAccountId,
+                    options: accounts
+                        .map(
+                          (a) => SearchableDropdownOption<String>(
+                            value: a.id,
+                            label: a.name,
+                            subtitle:
+                                FundingAccountStyle.typeLabel(a.accountType),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) =>
+                        setDialogState(() => selectedAccountId = v),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -503,10 +530,14 @@ class _BudgetIncomeScreenState extends ConsumerState<BudgetIncomeScreen> {
               onPressed: () async {
                 final parsed = MoneyFormatter.parseIdr(amountController.text);
                 final actual = parsed > 0 ? parsed : entry.amount;
-                await ref.read(appDatabaseProvider).financeDao.markIncomeReceived(
+                await ref
+                    .read(appDatabaseProvider)
+                    .financeDao
+                    .markIncomeReceived(
                       entryId: entry.id,
                       actualAmount: actual,
                       accountId: selectedAccountId,
+                      receivedAt: receivedAt,
                     );
                 unawaited(ref.read(syncServiceProvider).flushOutbox());
                 if (ctx.mounted) Navigator.of(ctx).pop();
@@ -1480,9 +1511,19 @@ class _IncomeEntryList extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${isFixed ? "Pemasukan Pasti" : "Tambahan / Tidak Pasti"} • '
-                            '${isReceived ? "Sudah Masuk" : "Estimasi"}'
-                            '${accName != null ? " • $accName" : ""}',
+                            [
+                              isFixed
+                                  ? 'Pemasukan Pasti'
+                                  : 'Tambahan / Tidak Pasti',
+                              isReceived ? 'Sudah Masuk' : 'Estimasi',
+                              if (isReceived)
+                                DateFormat('dd MMM yyyy • HH:mm', 'id_ID')
+                                    .format(
+                                  (entry.receivedAt ?? entry.createdAt)
+                                      .toLocal(),
+                                ),
+                              if (accName != null) accName,
+                            ].join(' • '),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

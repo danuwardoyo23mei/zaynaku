@@ -784,6 +784,20 @@ class $FundingAccountsTable extends FundingAccounts
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _openingBalanceMeta =
+      const VerificationMeta('openingBalance');
+  @override
+  late final GeneratedColumn<int> openingBalance = GeneratedColumn<int>(
+      'opening_balance', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _balanceAsOfMeta =
+      const VerificationMeta('balanceAsOf');
+  @override
+  late final GeneratedColumn<DateTime> balanceAsOf = GeneratedColumn<DateTime>(
+      'balance_as_of', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   static const VerificationMeta _iconKeyMeta =
       const VerificationMeta('iconKey');
   @override
@@ -840,6 +854,8 @@ class $FundingAccountsTable extends FundingAccounts
         accountType,
         purpose,
         balance,
+        openingBalance,
+        balanceAsOf,
         iconKey,
         sortOrder,
         isActive,
@@ -890,6 +906,18 @@ class $FundingAccountsTable extends FundingAccounts
       context.handle(_balanceMeta,
           balance.isAcceptableOrUnknown(data['balance']!, _balanceMeta));
     }
+    if (data.containsKey('opening_balance')) {
+      context.handle(
+          _openingBalanceMeta,
+          openingBalance.isAcceptableOrUnknown(
+              data['opening_balance']!, _openingBalanceMeta));
+    }
+    if (data.containsKey('balance_as_of')) {
+      context.handle(
+          _balanceAsOfMeta,
+          balanceAsOf.isAcceptableOrUnknown(
+              data['balance_as_of']!, _balanceAsOfMeta));
+    }
     if (data.containsKey('icon_key')) {
       context.handle(_iconKeyMeta,
           iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta));
@@ -935,6 +963,10 @@ class $FundingAccountsTable extends FundingAccounts
           .read(DriftSqlType.string, data['${effectivePrefix}purpose'])!,
       balance: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}balance'])!,
+      openingBalance: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}opening_balance'])!,
+      balanceAsOf: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}balance_as_of']),
       iconKey: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}icon_key'])!,
       sortOrder: attachedDatabase.typeMapping
@@ -963,6 +995,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
   final String accountType;
   final String purpose;
   final int balance;
+  final int openingBalance;
+  final DateTime? balanceAsOf;
   final String iconKey;
   final int sortOrder;
   final bool isActive;
@@ -976,6 +1010,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
       required this.accountType,
       required this.purpose,
       required this.balance,
+      required this.openingBalance,
+      this.balanceAsOf,
       required this.iconKey,
       required this.sortOrder,
       required this.isActive,
@@ -991,6 +1027,10 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
     map['account_type'] = Variable<String>(accountType);
     map['purpose'] = Variable<String>(purpose);
     map['balance'] = Variable<int>(balance);
+    map['opening_balance'] = Variable<int>(openingBalance);
+    if (!nullToAbsent || balanceAsOf != null) {
+      map['balance_as_of'] = Variable<DateTime>(balanceAsOf);
+    }
     map['icon_key'] = Variable<String>(iconKey);
     map['sort_order'] = Variable<int>(sortOrder);
     map['is_active'] = Variable<bool>(isActive);
@@ -1010,6 +1050,10 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
       accountType: Value(accountType),
       purpose: Value(purpose),
       balance: Value(balance),
+      openingBalance: Value(openingBalance),
+      balanceAsOf: balanceAsOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(balanceAsOf),
       iconKey: Value(iconKey),
       sortOrder: Value(sortOrder),
       isActive: Value(isActive),
@@ -1031,6 +1075,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
       accountType: serializer.fromJson<String>(json['accountType']),
       purpose: serializer.fromJson<String>(json['purpose']),
       balance: serializer.fromJson<int>(json['balance']),
+      openingBalance: serializer.fromJson<int>(json['openingBalance']),
+      balanceAsOf: serializer.fromJson<DateTime?>(json['balanceAsOf']),
       iconKey: serializer.fromJson<String>(json['iconKey']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isActive: serializer.fromJson<bool>(json['isActive']),
@@ -1049,6 +1095,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
       'accountType': serializer.toJson<String>(accountType),
       'purpose': serializer.toJson<String>(purpose),
       'balance': serializer.toJson<int>(balance),
+      'openingBalance': serializer.toJson<int>(openingBalance),
+      'balanceAsOf': serializer.toJson<DateTime?>(balanceAsOf),
       'iconKey': serializer.toJson<String>(iconKey),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'isActive': serializer.toJson<bool>(isActive),
@@ -1065,6 +1113,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
           String? accountType,
           String? purpose,
           int? balance,
+          int? openingBalance,
+          Value<DateTime?> balanceAsOf = const Value.absent(),
           String? iconKey,
           int? sortOrder,
           bool? isActive,
@@ -1078,6 +1128,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
         accountType: accountType ?? this.accountType,
         purpose: purpose ?? this.purpose,
         balance: balance ?? this.balance,
+        openingBalance: openingBalance ?? this.openingBalance,
+        balanceAsOf: balanceAsOf.present ? balanceAsOf.value : this.balanceAsOf,
         iconKey: iconKey ?? this.iconKey,
         sortOrder: sortOrder ?? this.sortOrder,
         isActive: isActive ?? this.isActive,
@@ -1095,6 +1147,11 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
           data.accountType.present ? data.accountType.value : this.accountType,
       purpose: data.purpose.present ? data.purpose.value : this.purpose,
       balance: data.balance.present ? data.balance.value : this.balance,
+      openingBalance: data.openingBalance.present
+          ? data.openingBalance.value
+          : this.openingBalance,
+      balanceAsOf:
+          data.balanceAsOf.present ? data.balanceAsOf.value : this.balanceAsOf,
       iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
@@ -1113,6 +1170,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
           ..write('accountType: $accountType, ')
           ..write('purpose: $purpose, ')
           ..write('balance: $balance, ')
+          ..write('openingBalance: $openingBalance, ')
+          ..write('balanceAsOf: $balanceAsOf, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
@@ -1124,8 +1183,21 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
   }
 
   @override
-  int get hashCode => Object.hash(id, householdId, name, accountType, purpose,
-      balance, iconKey, sortOrder, isActive, createdAt, updatedAt, deletedAt);
+  int get hashCode => Object.hash(
+      id,
+      householdId,
+      name,
+      accountType,
+      purpose,
+      balance,
+      openingBalance,
+      balanceAsOf,
+      iconKey,
+      sortOrder,
+      isActive,
+      createdAt,
+      updatedAt,
+      deletedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1136,6 +1208,8 @@ class FundingAccount extends DataClass implements Insertable<FundingAccount> {
           other.accountType == this.accountType &&
           other.purpose == this.purpose &&
           other.balance == this.balance &&
+          other.openingBalance == this.openingBalance &&
+          other.balanceAsOf == this.balanceAsOf &&
           other.iconKey == this.iconKey &&
           other.sortOrder == this.sortOrder &&
           other.isActive == this.isActive &&
@@ -1151,6 +1225,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
   final Value<String> accountType;
   final Value<String> purpose;
   final Value<int> balance;
+  final Value<int> openingBalance;
+  final Value<DateTime?> balanceAsOf;
   final Value<String> iconKey;
   final Value<int> sortOrder;
   final Value<bool> isActive;
@@ -1165,6 +1241,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
     this.accountType = const Value.absent(),
     this.purpose = const Value.absent(),
     this.balance = const Value.absent(),
+    this.openingBalance = const Value.absent(),
+    this.balanceAsOf = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -1180,6 +1258,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
     this.accountType = const Value.absent(),
     this.purpose = const Value.absent(),
     this.balance = const Value.absent(),
+    this.openingBalance = const Value.absent(),
+    this.balanceAsOf = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -1197,6 +1277,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
     Expression<String>? accountType,
     Expression<String>? purpose,
     Expression<int>? balance,
+    Expression<int>? openingBalance,
+    Expression<DateTime>? balanceAsOf,
     Expression<String>? iconKey,
     Expression<int>? sortOrder,
     Expression<bool>? isActive,
@@ -1212,6 +1294,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
       if (accountType != null) 'account_type': accountType,
       if (purpose != null) 'purpose': purpose,
       if (balance != null) 'balance': balance,
+      if (openingBalance != null) 'opening_balance': openingBalance,
+      if (balanceAsOf != null) 'balance_as_of': balanceAsOf,
       if (iconKey != null) 'icon_key': iconKey,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (isActive != null) 'is_active': isActive,
@@ -1229,6 +1313,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
       Value<String>? accountType,
       Value<String>? purpose,
       Value<int>? balance,
+      Value<int>? openingBalance,
+      Value<DateTime?>? balanceAsOf,
       Value<String>? iconKey,
       Value<int>? sortOrder,
       Value<bool>? isActive,
@@ -1243,6 +1329,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
       accountType: accountType ?? this.accountType,
       purpose: purpose ?? this.purpose,
       balance: balance ?? this.balance,
+      openingBalance: openingBalance ?? this.openingBalance,
+      balanceAsOf: balanceAsOf ?? this.balanceAsOf,
       iconKey: iconKey ?? this.iconKey,
       sortOrder: sortOrder ?? this.sortOrder,
       isActive: isActive ?? this.isActive,
@@ -1273,6 +1361,12 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
     }
     if (balance.present) {
       map['balance'] = Variable<int>(balance.value);
+    }
+    if (openingBalance.present) {
+      map['opening_balance'] = Variable<int>(openingBalance.value);
+    }
+    if (balanceAsOf.present) {
+      map['balance_as_of'] = Variable<DateTime>(balanceAsOf.value);
     }
     if (iconKey.present) {
       map['icon_key'] = Variable<String>(iconKey.value);
@@ -1307,6 +1401,8 @@ class FundingAccountsCompanion extends UpdateCompanion<FundingAccount> {
           ..write('accountType: $accountType, ')
           ..write('purpose: $purpose, ')
           ..write('balance: $balance, ')
+          ..write('openingBalance: $openingBalance, ')
+          ..write('balanceAsOf: $balanceAsOf, ')
           ..write('iconKey: $iconKey, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isActive: $isActive, ')
@@ -7784,6 +7880,8 @@ typedef $$FundingAccountsTableCreateCompanionBuilder = FundingAccountsCompanion
   Value<String> accountType,
   Value<String> purpose,
   Value<int> balance,
+  Value<int> openingBalance,
+  Value<DateTime?> balanceAsOf,
   Value<String> iconKey,
   Value<int> sortOrder,
   Value<bool> isActive,
@@ -7800,6 +7898,8 @@ typedef $$FundingAccountsTableUpdateCompanionBuilder = FundingAccountsCompanion
   Value<String> accountType,
   Value<String> purpose,
   Value<int> balance,
+  Value<int> openingBalance,
+  Value<DateTime?> balanceAsOf,
   Value<String> iconKey,
   Value<int> sortOrder,
   Value<bool> isActive,
@@ -7835,6 +7935,13 @@ class $$FundingAccountsTableFilterComposer
 
   ColumnFilters<int> get balance => $composableBuilder(
       column: $table.balance, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get openingBalance => $composableBuilder(
+      column: $table.openingBalance,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get balanceAsOf => $composableBuilder(
+      column: $table.balanceAsOf, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get iconKey => $composableBuilder(
       column: $table.iconKey, builder: (column) => ColumnFilters(column));
@@ -7882,6 +7989,13 @@ class $$FundingAccountsTableOrderingComposer
   ColumnOrderings<int> get balance => $composableBuilder(
       column: $table.balance, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get openingBalance => $composableBuilder(
+      column: $table.openingBalance,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get balanceAsOf => $composableBuilder(
+      column: $table.balanceAsOf, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get iconKey => $composableBuilder(
       column: $table.iconKey, builder: (column) => ColumnOrderings(column));
 
@@ -7927,6 +8041,12 @@ class $$FundingAccountsTableAnnotationComposer
 
   GeneratedColumn<int> get balance =>
       $composableBuilder(column: $table.balance, builder: (column) => column);
+
+  GeneratedColumn<int> get openingBalance => $composableBuilder(
+      column: $table.openingBalance, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get balanceAsOf => $composableBuilder(
+      column: $table.balanceAsOf, builder: (column) => column);
 
   GeneratedColumn<String> get iconKey =>
       $composableBuilder(column: $table.iconKey, builder: (column) => column);
@@ -7980,6 +8100,8 @@ class $$FundingAccountsTableTableManager extends RootTableManager<
             Value<String> accountType = const Value.absent(),
             Value<String> purpose = const Value.absent(),
             Value<int> balance = const Value.absent(),
+            Value<int> openingBalance = const Value.absent(),
+            Value<DateTime?> balanceAsOf = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -7995,6 +8117,8 @@ class $$FundingAccountsTableTableManager extends RootTableManager<
             accountType: accountType,
             purpose: purpose,
             balance: balance,
+            openingBalance: openingBalance,
+            balanceAsOf: balanceAsOf,
             iconKey: iconKey,
             sortOrder: sortOrder,
             isActive: isActive,
@@ -8010,6 +8134,8 @@ class $$FundingAccountsTableTableManager extends RootTableManager<
             Value<String> accountType = const Value.absent(),
             Value<String> purpose = const Value.absent(),
             Value<int> balance = const Value.absent(),
+            Value<int> openingBalance = const Value.absent(),
+            Value<DateTime?> balanceAsOf = const Value.absent(),
             Value<String> iconKey = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -8025,6 +8151,8 @@ class $$FundingAccountsTableTableManager extends RootTableManager<
             accountType: accountType,
             purpose: purpose,
             balance: balance,
+            openingBalance: openingBalance,
+            balanceAsOf: balanceAsOf,
             iconKey: iconKey,
             sortOrder: sortOrder,
             isActive: isActive,

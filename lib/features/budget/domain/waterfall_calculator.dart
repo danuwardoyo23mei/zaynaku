@@ -36,6 +36,7 @@ class WaterfallSummary {
     this.hasFundingAccounts = false,
     this.unlinkedReceivedIncome = 0,
     this.unlinkedSpent = 0,
+    this.uncategorizedOutflow = 0,
   });
 
   final int fixedReceived;
@@ -54,13 +55,14 @@ class WaterfallSummary {
   /// Period income/expenses not linked to any FundingAccount (prevents double-counting).
   final int unlinkedReceivedIncome;
   final int unlinkedSpent;
+  final int uncategorizedOutflow;
 
   int get totalReceivedIncome => fixedReceived + variableReceived;
   int get totalEstimatedPending => fixedEstimated + variableEstimated;
   int get totalFixedPlanned => fixedReceived + fixedEstimated;
   int get totalPlannedIncome => totalReceivedIncome + totalEstimatedPending;
   int get totalBudgeted => p1.budgetLimit + p2.budgetLimit + p3.budgetLimit;
-  int get totalSpent => p1.spent + p2.spent + p3.spent;
+  int get totalSpent => p1.spent + p2.spent + p3.spent + uncategorizedOutflow;
   int get totalSaved => p1.saved + p2.saved + p3.saved;
   int get totalOutflow => totalSpent + totalSaved;
   int get monthlyNetCashflow => totalReceivedIncome - totalOutflow;
@@ -96,6 +98,7 @@ abstract final class WaterfallCalculator {
     required List<CategorySpendingView> categories,
     List<FundingAccount> accounts = const [],
     int unlinkedSpent = 0,
+    int uncategorizedOutflow = 0,
   }) {
     final activeAccounts =
         accounts.where((a) => a.deletedAt == null && a.isActive).toList();
@@ -202,6 +205,7 @@ abstract final class WaterfallCalculator {
       hasFundingAccounts: hasFundingAccounts,
       unlinkedReceivedIncome: unlinkedReceivedIncome,
       unlinkedSpent: unlinkedSpent,
+      uncategorizedOutflow: uncategorizedOutflow,
     );
   }
 }

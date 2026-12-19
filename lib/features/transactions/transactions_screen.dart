@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/database/daos/finance_dao.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/money_formatter.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
 import '../budget/funding_account_widgets.dart';
@@ -36,6 +37,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final allAsync = ref.watch(allTransactionsProvider);
     final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
+
+    final ledgerIndex =
+        ref.watch(accountLedgerIndexProvider).valueOrNull ?? const {};
 
     return Scaffold(
       appBar: AppBar(
@@ -223,7 +227,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   itemCount: filtered.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    return _TransactionListCard(item: filtered[index]);
+                    final item = filtered[index];
+                    return _TransactionListCard(
+                      item: item,
+                      balanceInfo: ledgerIndex[item.transaction.id],
+                    );
                   },
                 );
               },
@@ -257,9 +265,13 @@ class _FilterChipItem extends StatelessWidget {
 }
 
 class _TransactionListCard extends ConsumerWidget {
-  const _TransactionListCard({required this.item});
+  const _TransactionListCard({
+    required this.item,
+    this.balanceInfo,
+  });
 
   final TransactionWithCategory item;
+  final AccountTxBalanceInfo? balanceInfo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -359,39 +371,72 @@ class _TransactionListCard extends ConsumerWidget {
                       signed: signed,
                       color: amountColor,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      color: AppColors.lightTextSecondary,
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Hapus Transaksi',
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Hapus Transaksi?'),
-                            content: const Text(
-                              'Saldo sumber dana akan otomatis disesuaikan kembali.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(false),
-                                child: const Text('Batal'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          color: AppColors.primarySage,
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Edit Transaksi',
+                          onPressed: () {
+                            showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(24),
+                                ),
                               ),
-                              FilledButton(
-                                onPressed: () => Navigator.of(ctx).pop(true),
-                                child: const Text('Hapus'),
+                              builder: (_) => QuickInputSheet(
+                                existingTransaction: tx,
                               ),
-                            ],
+                            );
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
                           ),
-                        );
-                        if (confirm == true) {
-                          await ref
-                              .read(appDatabaseProvider)
-                              .financeDao
-                              .deleteTransaction(tx.id);
-                          unawaited(ref.read(syncServiceProvider).flushOutbox());
-                        }
-                      },
+                          color: AppColors.lightTextSecondary,
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Hapus Transaksi',
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Hapus Transaksi?'),
+                                content: const Text(
+                                  'Saldo sumber dana akan otomatis disesuaikan kembali.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(false),
+                                    child: const Text('Batal'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(true),
+                                    child: const Text('Hapus'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm == true) {
+                              await ref
+                                  .read(appDatabaseProvider)
+                                  .financeDao
+                                  .deleteTransaction(tx.id);
+                              unawaited(
+                                ref.read(syncServiceProvider).flushOutbox(),
+                              );
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -429,6 +474,30 @@ class _TransactionListCard extends ConsumerWidget {
                         ? '${item.account!.name} -> ${item.toAccount!.name}'
                         : item.account!.name,
                     accountType: item.account!.accountType,
+                  ),
+                if (balanceInfo != null &&
+                    (balanceInfo!.beforeAnchor ||
+                        balanceInfo!.balanceAfter != null))
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: balanceInfo!.beforeAnchor
+                          ? AppColors.lightSurfaceVariant
+                          : AppColors.primarySage.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      balanceInfo!.beforeAnchor
+                          ? 'Sebelum titik acuan saldo'
+                          : 'Saldo setelah: ${MoneyFormatter.formatIdr(balanceInfo!.balanceAfter!)}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: balanceInfo!.beforeAnchor
+                            ? AppColors.lightTextSecondary
+                            : AppColors.primarySage,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 if (hasReceipt)
                   ActionChip(

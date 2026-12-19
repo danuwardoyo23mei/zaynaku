@@ -252,6 +252,8 @@ class SyncService {
     for (final r in txs) {
       await _mergeRemoteTransaction(r);
     }
+
+    await db.financeDao.recalculateHouseholdBalances(householdId);
   }
 
   /// Flushes local outbox mutations with idempotency, prioritizing fresh items
@@ -452,6 +454,9 @@ class SyncService {
           await _mergeRemoteMember(record);
         case 'funding_accounts':
           await _mergeRemoteFundingAccount(record);
+          if (record['household_id'] case final String hhId) {
+            await db.financeDao.recalculateHouseholdBalances(hhId);
+          }
         case 'asset_holdings':
           await _mergeRemoteAssetHolding(record);
         case 'income_sources':
@@ -460,12 +465,18 @@ class SyncService {
           await _mergeRemoteCategory(record);
         case 'income_entries':
           await _mergeRemoteIncomeEntry(record);
+          if (record['household_id'] case final String hhId) {
+            await db.financeDao.recalculateHouseholdBalances(hhId);
+          }
         case 'bill_templates':
           await _mergeRemoteBillTemplate(record);
         case 'bill_instances':
           await _mergeRemoteBillInstance(record);
         case 'transactions':
           await _mergeRemoteTransaction(record);
+          if (record['household_id'] case final String hhId) {
+            await db.financeDao.recalculateHouseholdBalances(hhId);
+          }
       }
     } catch (e) {
       _lastErrorMessage = e.toString();
@@ -592,6 +603,16 @@ class SyncService {
             accountType: Value((r['account_type'] as String?) ?? 'CASH'),
             purpose: Value((r['purpose'] as String?) ?? ''),
             balance: Value((r['balance'] as num?)?.toInt() ?? 0),
+            openingBalance: Value(
+              (r['opening_balance'] as num?)?.toInt() ??
+                  (r['balance'] as num?)?.toInt() ??
+                  0,
+            ),
+            balanceAsOf: Value(
+              r['balance_as_of'] != null
+                  ? DateTime.parse(r['balance_as_of'] as String).toUtc()
+                  : null,
+            ),
             iconKey: Value((r['icon_key'] as String?) ?? 'wallet'),
             sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
             isActive: Value((r['is_active'] as bool?) ?? true),

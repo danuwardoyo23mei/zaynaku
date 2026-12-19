@@ -826,9 +826,19 @@ class HomeScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${entry.incomeType == "FIXED" ? "Pasti" : "Tambahan"} • '
-                                  '${isReceived ? "Sudah Masuk" : "Estimasi"}'
-                                  '${accName != null ? " • $accName" : ""}',
+                                  [
+                                    entry.incomeType == 'FIXED'
+                                        ? 'Pasti'
+                                        : 'Tambahan',
+                                    isReceived ? 'Sudah Masuk' : 'Estimasi',
+                                    if (isReceived)
+                                      DateFormat('dd MMM • HH:mm', 'id_ID')
+                                          .format(
+                                        (entry.receivedAt ?? entry.createdAt)
+                                            .toLocal(),
+                                      ),
+                                    if (accName != null) accName,
+                                  ].join(' • '),
                                   style: Theme.of(ctx).textTheme.bodySmall,
                                 ),
                               ],
@@ -1174,6 +1184,8 @@ class _HomeRecentTxRow extends StatelessWidget {
                 ),
                 Text(
                   [
+                    DateFormat('dd MMM • HH:mm', 'id_ID')
+                        .format(tx.occurredAt.toLocal()),
                     item.category?.name ??
                         (tx.txType == 'INCOME' ? 'Pemasukan' : 'Umum'),
                     if (item.account != null) item.account!.name,

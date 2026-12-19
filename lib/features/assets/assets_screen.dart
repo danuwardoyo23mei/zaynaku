@@ -5,6 +5,7 @@ import '../../core/database/app_database.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
+import '../../core/widgets/date_time_picker_field.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/searchable_dropdown_field.dart';
 import '../budget/funding_account_widgets.dart';
@@ -486,6 +487,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
     String? selectedAccountId =
         accounts.isNotEmpty ? accounts.first.id : null;
     var deductFromAccount = accounts.isNotEmpty;
+    var occurredAt = DateTime.now();
 
     await showDialog<void>(
       context: context,
@@ -504,6 +506,14 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Nominal Tambahan (Rp)',
                   ),
+                ),
+                const SizedBox(height: 12),
+                DateTimePickerField(
+                  label: 'Tanggal & Jam Alokasi',
+                  value: occurredAt,
+                  onChanged: (dt) {
+                    if (dt != null) setDialogState(() => occurredAt = dt);
+                  },
                 ),
                 if (accounts.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -561,6 +571,7 @@ class _AssetsScreenState extends ConsumerState<AssetsScreen> {
                       amount: amount,
                       sourceAccountId:
                           deductFromAccount ? selectedAccountId : null,
+                      occurredAt: occurredAt,
                     );
                 unawaited(ref.read(syncServiceProvider).flushOutbox());
                 if (ctx.mounted) Navigator.of(ctx).pop();

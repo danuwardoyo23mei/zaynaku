@@ -5,6 +5,7 @@ import '../../core/database/app_database.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
+import '../../core/widgets/date_time_picker_field.dart';
 
 abstract final class FundingAccountStyle {
   static String typeLabel(String accountType) {
@@ -44,6 +45,8 @@ Future<void> showFundingAccountSheet(
     text: existing != null ? MoneyFormatter.formatDigits(existing.balance) : '0',
   );
   var accountType = existing?.accountType ?? 'CASH';
+  DateTime? balanceAsOf = existing?.balanceAsOf?.toLocal();
+  var didChangeBalanceAsOf = false;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -143,6 +146,21 @@ Future<void> showFundingAccountSheet(
                   helperText: 'Otomatis bertambah saat pemasukan & berkurang saat pengeluaran',
                 ),
               ),
+              const SizedBox(height: 12),
+              DateTimePickerField(
+                label: 'Saldo Berlaku Per Tanggal & Jam',
+                value: balanceAsOf,
+                allowClear: true,
+                emptyText: 'Otomatis (saat disimpan / seluruh riwayat)',
+                helperText:
+                    'Transaksi sebelum titik acuan waktu ini tidak mengubah saldo di atas.',
+                onChanged: (dt) {
+                  setModalState(() {
+                    balanceAsOf = dt;
+                    didChangeBalanceAsOf = true;
+                  });
+                },
+              ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () async {
@@ -162,6 +180,9 @@ Future<void> showFundingAccountSheet(
                         accountType: accountType,
                         purpose: purposeCtrl.text.trim(),
                         balance: balance,
+                        balanceAsOf: balanceAsOf,
+                        clearBalanceAsOf:
+                            didChangeBalanceAsOf && balanceAsOf == null,
                       );
                   unawaited(ref.read(syncServiceProvider).flushOutbox());
                   if (ctx.mounted) Navigator.of(ctx).pop();

@@ -2,17 +2,20 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:zaynaku/core/database/app_database.dart';
 import 'package:zaynaku/core/database/daos/household_dao.dart';
 import 'package:zaynaku/core/notifications/notification_service.dart';
+import 'package:zaynaku/core/providers/app_providers.dart';
 import 'package:zaynaku/core/sync/sync_service.dart';
 import 'package:zaynaku/core/utils/money_formatter.dart';
 import 'package:zaynaku/core/utils/period_helper.dart';
 import 'package:zaynaku/core/widgets/searchable_dropdown_field.dart';
 import 'package:zaynaku/features/budget/domain/waterfall_calculator.dart';
 import 'package:zaynaku/features/reports/domain/monthly_report_calculator.dart';
+import 'package:zaynaku/features/transactions/quick_input_sheet.dart';
 
 void main() {
   late AppDatabase db;
@@ -797,6 +800,286 @@ void main() {
     expect(latestCash.balance, 661000);
     entries = await db.financeDao.watchIncomeEntries(hhId, period).first;
     expect(entries, isEmpty);
+  });
+
+  test(
+      'Balance anchor (balanceAsOf) ignores backdated txs before anchor and maintains chronological running balances',
+      () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+
+    final anchor = DateTime(2026, 12, 10, 12, 0);
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: 'Tunai',
+      accountType: 'CASH',
+      balance: 1150000,
+      balanceAsOf: anchor,
+    );
+
+    // Backdated BEFORE anchor -> should NOT change post-anchor balance
+    final oldExpId = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 200000,
+      categoryId: cats.first.id,
+      accountId: cash.id,
+      note: 'Belanja kemarin',
+      occurredAt: DateTime(2026, 12, 9, 18, 0),
+    );
+
+    // Post-anchor at 15:00
+    final laterExpId = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 489000,
+      categoryId: cats.first.id,
+      accountId: cash.id,
+      note: 'Belanja sore',
+      occurredAt: DateTime(2026, 12, 10, 15, 0),
+    );
+
+    // Backdated BETWEEN anchor (12:00) and laterExpId (15:00)
+    final midIncId = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 300000,
+      accountId: cash.id,
+      note: 'Pemasukan siang',
+      occurredAt: DateTime(2026, 12, 10, 13, 0),
+    );
+
+    final updatedCash = (await db.financeDao.watchFundingAccounts(hhId).first)
+        .firstWhere((a) => a.id == cash.id);
+    expect(updatedCash.openingBalance, 1150000);
+    expect(updatedCash.balance, 961000); // 1.150.000 + 300.000 - 489.000
+
+    final ledger = await db.financeDao.watchAccountLedgerIndex(hhId).first;
+    expect(ledger[oldExpId]?.beforeAnchor, isTrue);
+    expect(ledger[midIncId]?.beforeAnchor, isFalse);
+    expect(ledger[midIncId]?.balanceAfter, 1450000);
+    expect(ledger[laterExpId]?.beforeAnchor, isFalse);
+    expect(ledger[laterExpId]?.balanceAfter, 961000);
+  });
+
+  test(
+      'updateTransaction moves timestamps across anchor/account deterministically and syncs mirrored IncomeEntry',
+      () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+    final bank = accounts.firstWhere((a) => a.accountType == 'BANK');
+
+    final anchor = DateTime(2026, 12, 10, 10, 0);
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: 'Tunai',
+      accountType: 'CASH',
+      balance: 1000000,
+      balanceAsOf: anchor,
+    );
+    await db.financeDao.upsertFundingAccount(
+      id: bank.id,
+      householdId: hhId,
+      name: 'Bank',
+      accountType: 'BANK',
+      balance: 500000,
+      balanceAsOf: anchor,
+    );
+
+    final txId = await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'INCOME',
+      amount: 250000,
+      accountId: cash.id,
+      note: 'Bonus tunai',
+      occurredAt: DateTime(2026, 12, 11, 9, 0),
+    );
+    var latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(latestAccounts.firstWhere((a) => a.id == cash.id).balance, 1250000);
+
+    // Edit: switch account to Bank, increase nominal to 400.000, and timestamp to 2026-12-12
+    await db.financeDao.updateTransaction(
+      txId: txId,
+      amount: 400000,
+      accountId: bank.id,
+      note: 'Bonus transfer',
+      occurredAt: DateTime(2026, 12, 12, 14, 30),
+    );
+
+    latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(latestAccounts.firstWhere((a) => a.id == cash.id).balance, 1000000);
+    expect(latestAccounts.firstWhere((a) => a.id == bank.id).balance, 900000);
+
+    final decEntries =
+        await db.financeDao.watchIncomeEntries(hhId, '2026-12').first;
+    expect(decEntries.length, 1);
+    expect(decEntries.first.amount, 400000);
+    expect(decEntries.first.accountId, bank.id);
+    expect(decEntries.first.title, 'Bonus transfer');
+
+    // Edit again: backdate BEFORE anchor -> Bank returns to 500.000
+    await db.financeDao.updateTransaction(
+      txId: txId,
+      amount: 400000,
+      accountId: bank.id,
+      note: 'Bonus sebelum acuan',
+      occurredAt: DateTime(2026, 12, 9, 8, 0),
+    );
+    latestAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(latestAccounts.firstWhere((a) => a.id == bank.id).balance, 500000);
+  });
+
+  test(
+      'Report period alignment: receivedAt bucketing, uncategorized outflow, and watchFundingAccountsAt historical balance',
+      () async {
+    final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+    final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    final cash = accounts.firstWhere((a) => a.accountType == 'CASH');
+    final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+
+    // Anchor on 2026-10-01 with opening 1.000.000
+    await db.financeDao.upsertFundingAccount(
+      id: cash.id,
+      householdId: hhId,
+      name: 'Tunai',
+      accountType: 'CASH',
+      balance: 1000000,
+      balanceAsOf: DateTime(2026, 10, 1, 0, 0),
+    );
+
+    // Income stored with periodMonth '2026-12' (default monthStartDay=1 for Dec 10),
+    // yet under monthStartDay=25, Dec 10 falls in '2026-11' [Nov 25, Dec 25), NOT '2026-12'.
+    await db.financeDao.addIncomeEntry(
+      householdId: hhId,
+      title: 'Bonus 10 Des',
+      incomeType: 'FIXED',
+      periodMonth: '2026-12',
+      amount: 2000000,
+      isReceived: true,
+      receivedAt: DateTime(2026, 12, 10, 10, 0),
+      accountId: cash.id,
+    );
+
+    final novIncomes = await db.financeDao
+        .watchIncomeEntries(hhId, '2026-11', monthStartDay: 25)
+        .first;
+    final decIncomes = await db.financeDao
+        .watchIncomeEntries(hhId, '2026-12', monthStartDay: 25)
+        .first;
+    expect(novIncomes.length, 1);
+    expect(novIncomes.first.title, 'Bonus 10 Des');
+    expect(decIncomes, isEmpty);
+
+    // Add uncategorized & deleted-category expenses on Dec 15-16 (inside '2026-11' [Nov 25, Dec 25))
+    final tempCatId = await db.financeDao.upsertBudgetCategory(
+      householdId: hhId,
+      name: 'Pos Sementara',
+      priority: 3,
+      monthlyLimit: 500000,
+    );
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 120000,
+      categoryId: tempCatId,
+      accountId: cash.id,
+      note: 'Belanja lalu pos dihapus',
+      occurredAt: DateTime(2026, 12, 15, 11, 0),
+    );
+    await db.financeDao.deleteBudgetCategory(tempCatId);
+
+    await db.financeDao.addTransaction(
+      householdId: hhId,
+      txType: 'EXPENSE',
+      amount: 80000,
+      categoryId: null,
+      accountId: cash.id,
+      note: 'Tanpa kategori',
+      occurredAt: DateTime(2026, 12, 16, 11, 0),
+    );
+
+    final (novStart, novEnd) =
+        PeriodHelper.periodRange('2026-11', monthStartDay: 25);
+    final uncatOutflow = await db.financeDao
+        .watchUncategorizedOutflowTotal(
+          householdId: hhId,
+          periodStart: novStart,
+          periodEndExclusive: novEnd,
+        )
+        .first;
+    expect(uncatOutflow, 200000);
+
+    final catSpending = await db.financeDao
+        .watchCategorySpendingLive(
+          householdId: hhId,
+          periodStart: novStart,
+          periodEndExclusive: novEnd,
+        )
+        .first;
+    final wf = WaterfallCalculator.compute(
+      incomes: novIncomes,
+      categories: catSpending,
+      uncategorizedOutflow: uncatOutflow,
+    );
+    expect(wf.totalOutflow, 200000);
+
+    // Historical balance at 2026-12-11 (after Dec 10 income, before Dec 15-16 expenses): 3.000.000
+    final midDecAccounts = await db.financeDao
+        .watchFundingAccountsAt(hhId, DateTime(2026, 12, 11, 23, 59))
+        .first;
+    expect(midDecAccounts.firstWhere((a) => a.id == cash.id).balance, 3000000);
+
+    // Live balance includes Dec expenses: 2.800.000
+    final liveAccounts = await db.financeDao.watchFundingAccounts(hhId).first;
+    expect(liveAccounts.firstWhere((a) => a.id == cash.id).balance, 2800000);
+    expect(cats, isNotEmpty);
+  });
+
+  testWidgets('QuickInputSheet displays date-time picker and edit mode state',
+      (tester) async {
+    late Transaction tx;
+    await tester.runAsync(() async {
+      final hhId = await db.householdDao.ensureLocalHouseholdInitialized();
+      final accounts = await db.financeDao.watchFundingAccounts(hhId).first;
+      final cats = await db.financeDao.watchBudgetCategories(hhId).first;
+      final txId = await db.financeDao.addTransaction(
+        householdId: hhId,
+        txType: 'EXPENSE',
+        amount: 75000,
+        categoryId: cats.first.id,
+        accountId: accounts.first.id,
+        note: 'Beli Susu Anak',
+        occurredAt: DateTime(2026, 12, 18, 9, 15),
+      );
+      tx = await (db.select(db.transactions)..where((t) => t.id.equals(txId)))
+          .getSingle();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          activeHouseholdIdProvider.overrideWith((ref) => tx.householdId),
+          categorySpendingProvider.overrideWith((ref) => Stream.value(const [])),
+          fundingAccountsProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: QuickInputSheet(existingTransaction: tx),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tanggal & Jam Transaksi'), findsOneWidget);
+    expect(find.text('Simpan Perubahan'), findsOneWidget);
+    expect(find.text('Beli Susu Anak'), findsOneWidget);
+    expect(find.text('Rp75.000'), findsOneWidget);
   });
 }
 

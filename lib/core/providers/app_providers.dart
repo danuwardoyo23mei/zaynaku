@@ -133,11 +133,13 @@ final netWorthSummaryProvider = Provider<NetWorthSummary>((ref) {
 final incomeEntriesProvider = StreamProvider<List<IncomeEntry>>((ref) {
   final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
   if (householdId == null) return const Stream.empty();
+  final household = ref.watch(activeHouseholdProvider).valueOrNull;
   final periodMonth = ref.watch(currentPeriodMonthProvider);
-  return ref
-      .watch(appDatabaseProvider)
-      .financeDao
-      .watchIncomeEntries(householdId, periodMonth);
+  return ref.watch(appDatabaseProvider).financeDao.watchIncomeEntries(
+        householdId,
+        periodMonth,
+        monthStartDay: household?.monthStartDay ?? 1,
+      );
 });
 
 final categorySpendingProvider = StreamProvider<List<CategorySpendingView>>((ref) {
@@ -186,6 +188,59 @@ final unlinkedExpenseTotalProvider = StreamProvider<int>((ref) {
         periodStart: start,
         periodEndExclusive: endExclusive,
       );
+});
+
+final uncategorizedOutflowTotalProvider = StreamProvider<int>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  final household = ref.watch(activeHouseholdProvider).valueOrNull;
+  final periodMonth = ref.watch(currentPeriodMonthProvider);
+  final (start, endExclusive) = PeriodHelper.periodRange(
+    periodMonth,
+    monthStartDay: household?.monthStartDay ?? 1,
+  );
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchUncategorizedOutflowTotal(
+        householdId: householdId,
+        periodStart: start,
+        periodEndExclusive: endExclusive,
+      );
+});
+
+final accountLedgerIndexProvider =
+    StreamProvider<Map<String, AccountTxBalanceInfo>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchAccountLedgerIndex(householdId);
+});
+
+final reportFundingAccountsProvider = StreamProvider<List<FundingAccount>>((ref) {
+  final householdId = ref.watch(activeHouseholdIdProvider).valueOrNull;
+  if (householdId == null) return const Stream.empty();
+  final household = ref.watch(activeHouseholdProvider).valueOrNull;
+  final monthStartDay = household?.monthStartDay ?? 1;
+  final periodMonth = ref.watch(currentPeriodMonthProvider);
+  final currentMonth =
+      PeriodHelper.currentPeriodMonth(monthStartDay: monthStartDay);
+  if (periodMonth.compareTo(currentMonth) < 0) {
+    final (_, endExclusive) = PeriodHelper.periodRange(
+      periodMonth,
+      monthStartDay: monthStartDay,
+    );
+    return ref
+        .watch(appDatabaseProvider)
+        .financeDao
+        .watchFundingAccountsAt(householdId, endExclusive);
+  }
+  return ref
+      .watch(appDatabaseProvider)
+      .financeDao
+      .watchFundingAccounts(householdId);
 });
 
 final recentTransactionsProvider =
@@ -268,11 +323,14 @@ final waterfallSummaryProvider = Provider<WaterfallSummary>((ref) {
       ref.watch(categorySpendingProvider).valueOrNull ?? const [];
   final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
   final unlinkedSpent = ref.watch(unlinkedExpenseTotalProvider).valueOrNull ?? 0;
+  final uncategorizedOutflow =
+      ref.watch(uncategorizedOutflowTotalProvider).valueOrNull ?? 0;
   return WaterfallCalculator.compute(
     incomes: incomes,
     categories: categories,
     accounts: accounts,
     unlinkedSpent: unlinkedSpent,
+    uncategorizedOutflow: uncategorizedOutflow,
   );
 });
 
@@ -283,8 +341,11 @@ final monthlyReportProvider = Provider<MonthlyReportData>((ref) {
       ref.watch(categorySpendingProvider).valueOrNull ?? const [];
   final unpaidBills = ref.watch(unpaidBillsProvider).valueOrNull ?? const [];
   final savingFunds = ref.watch(savingFundsProvider).valueOrNull ?? const [];
-  final accounts = ref.watch(fundingAccountsProvider).valueOrNull ?? const [];
+  final accounts =
+      ref.watch(reportFundingAccountsProvider).valueOrNull ?? const [];
   final unlinkedSpent = ref.watch(unlinkedExpenseTotalProvider).valueOrNull ?? 0;
+  final uncategorizedOutflow =
+      ref.watch(uncategorizedOutflowTotalProvider).valueOrNull ?? 0;
 
   return MonthlyReportCalculator.build(
     periodMonth: periodMonth,
@@ -294,6 +355,7 @@ final monthlyReportProvider = Provider<MonthlyReportData>((ref) {
     savingFunds: savingFunds,
     accounts: accounts,
     unlinkedSpent: unlinkedSpent,
+    uncategorizedOutflow: uncategorizedOutflow,
   );
 });
 

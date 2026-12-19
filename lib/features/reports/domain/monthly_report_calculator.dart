@@ -68,12 +68,14 @@ abstract final class MonthlyReportCalculator {
     List<SavingFundView> savingFunds = const [],
     List<FundingAccount> accounts = const [],
     int unlinkedSpent = 0,
+    int uncategorizedOutflow = 0,
   }) {
     final waterfall = WaterfallCalculator.compute(
       incomes: incomes,
       categories: categories,
       accounts: accounts,
       unlinkedSpent: unlinkedSpent,
+      uncategorizedOutflow: uncategorizedOutflow,
     );
 
     final overBudgetItems = waterfall.overBudgetCategories

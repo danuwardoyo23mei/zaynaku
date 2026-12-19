@@ -41,6 +41,8 @@ class FundingAccounts extends Table {
       text().withDefault(const Constant('CASH'))(); // CASH | EWALLET | BANK
   TextColumn get purpose => text().withDefault(const Constant(''))();
   IntColumn get balance => integer().withDefault(const Constant(0))();
+  IntColumn get openingBalance => integer().withDefault(const Constant(0))();
+  DateTimeColumn get balanceAsOf => dateTime().nullable()();
   TextColumn get iconKey => text().withDefault(const Constant('wallet'))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -264,7 +266,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -288,6 +290,17 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 4) {
             await m.addColumn(budgetCategories, budgetCategories.targetAmount);
+          }
+          if (from < 5) {
+            await m.addColumn(fundingAccounts, fundingAccounts.openingBalance);
+            await m.addColumn(fundingAccounts, fundingAccounts.balanceAsOf);
+            // Anchor existing accounts at 1 second past their last updatedAt so
+            // historical transactions stay in reports without re-mutating current balance.
+            await customStatement(
+              'UPDATE funding_accounts '
+              'SET opening_balance = balance, '
+              '    balance_as_of = COALESCE(updated_at, CAST(strftime(\'%s\', \'now\') AS INTEGER)) + 1',
+            );
           }
         },
       );

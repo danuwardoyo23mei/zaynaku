@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/database/app_database.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money_formatter.dart';
+import '../../core/widgets/date_time_picker_field.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/priority_badge.dart';
 import '../../core/widgets/searchable_dropdown_field.dart';
@@ -18,6 +20,7 @@ import 'receipt_helper.dart';
 class QuickInputSheet extends ConsumerStatefulWidget {
   const QuickInputSheet({
     super.key,
+    this.existingTransaction,
     this.billInstanceId,
     this.initialAmount = 0,
     this.initialCategoryId,
@@ -25,6 +28,7 @@ class QuickInputSheet extends ConsumerStatefulWidget {
     this.initialTxType = 'EXPENSE',
   });
 
+  final Transaction? existingTransaction;
   final String? billInstanceId;
   final int initialAmount;
   final String? initialCategoryId;
@@ -39,6 +43,7 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
   late int _amount;
   late final TextEditingController _noteController;
   late String _txType;
+  late DateTime _occurredAt;
   String? _selectedCategoryId;
   String? _selectedAccountId;
   String? _selectedToAccountId;
@@ -48,15 +53,35 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
   bool _didAutoDetectBillTxType = false;
   bool _saving = false;
 
+  bool get _isEditing => widget.existingTransaction != null;
+
   @override
   void initState() {
     super.initState();
-    _amount = widget.initialAmount;
-    _selectedCategoryId = widget.initialCategoryId;
-    _noteController = TextEditingController(text: widget.initialNote);
-    _txType = widget.initialTxType;
-    if (widget.initialNote.startsWith('Pakai ')) {
-      _deductAccountOnExpense = false;
+    final existing = widget.existingTransaction;
+    if (existing != null) {
+      _amount = existing.amount;
+      _txType = existing.txType;
+      _occurredAt = existing.occurredAt.toLocal();
+      _selectedCategoryId = existing.categoryId;
+      _selectedAccountId = existing.accountId;
+      _selectedToAccountId = existing.toAccountId;
+      _receiptPath = existing.receiptPath;
+      _noteController = TextEditingController(text: existing.note);
+      if (existing.txType == 'SAVING_IN') {
+        _deductAccountOnSaving = existing.accountId != null;
+      } else if (existing.txType == 'EXPENSE') {
+        _deductAccountOnExpense = existing.accountId != null;
+      }
+    } else {
+      _amount = widget.initialAmount;
+      _selectedCategoryId = widget.initialCategoryId;
+      _noteController = TextEditingController(text: widget.initialNote);
+      _txType = widget.initialTxType;
+      _occurredAt = DateTime.now();
+      if (widget.initialNote.startsWith('Pakai ')) {
+        _deductAccountOnExpense = false;
+      }
     }
   }
 
@@ -138,23 +163,40 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
               : _selectedAccountId,
         _ => _selectedAccountId,
       };
-      await db.financeDao.addTransaction(
-        householdId: householdId,
-        txType: _txType,
-        amount: _amount,
-        categoryId: (_txType == 'EXPENSE' || _txType == 'SAVING_IN')
-            ? _selectedCategoryId
-            : null,
-        accountId: effectiveAccountId,
-        toAccountId: _txType == 'TRANSFER' ? _selectedToAccountId : null,
-        billInstanceId: widget.billInstanceId,
-        receiptPath: _txType == 'EXPENSE' ? _receiptPath : null,
-        deductFromAccountOnSaving: _deductAccountOnSaving,
-        note: _noteController.text,
-      );
+      if (_isEditing) {
+        final existing = widget.existingTransaction!;
+        await db.financeDao.updateTransaction(
+          txId: existing.id,
+          amount: _amount,
+          categoryId: (_txType == 'EXPENSE' || _txType == 'SAVING_IN')
+              ? _selectedCategoryId
+              : null,
+          accountId: effectiveAccountId,
+          toAccountId: _txType == 'TRANSFER' ? _selectedToAccountId : null,
+          deductFromAccountOnSaving: _deductAccountOnSaving,
+          note: _noteController.text,
+          occurredAt: _occurredAt,
+        );
+      } else {
+        await db.financeDao.addTransaction(
+          householdId: householdId,
+          txType: _txType,
+          amount: _amount,
+          categoryId: (_txType == 'EXPENSE' || _txType == 'SAVING_IN')
+              ? _selectedCategoryId
+              : null,
+          accountId: effectiveAccountId,
+          toAccountId: _txType == 'TRANSFER' ? _selectedToAccountId : null,
+          billInstanceId: widget.billInstanceId,
+          receiptPath: _txType == 'EXPENSE' ? _receiptPath : null,
+          deductFromAccountOnSaving: _deductAccountOnSaving,
+          note: _noteController.text,
+          occurredAt: _occurredAt,
+        );
+      }
 
       final billId = widget.billInstanceId;
-      if (billId != null && billId.isNotEmpty) {
+      if (!_isEditing && billId != null && billId.isNotEmpty) {
         final notif = ref.read(notificationServiceProvider);
         await notif.cancelBillNotification(billId);
         final nextInstance =
@@ -308,46 +350,68 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                     ),
                   ),
                 ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'EXPENSE',
-                          label: Text('Keluar'),
-                        ),
-                        ButtonSegment(
-                          value: 'INCOME',
-                          label: Text('Masuk'),
-                        ),
-                        ButtonSegment(
-                          value: 'TRANSFER',
-                          label: Text('Pindah'),
-                        ),
-                        ButtonSegment(
-                          value: 'SAVING_IN',
-                          label: Text('Tabung'),
+              if (_isEditing && _txType == 'INVEST_IN')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.skyBlue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Edit Transaksi Alokasi Investasi',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: AppColors.skyBlue,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(
+                            value: 'EXPENSE',
+                            label: Text('Keluar'),
+                          ),
+                          ButtonSegment(
+                            value: 'INCOME',
+                            label: Text('Masuk'),
+                          ),
+                          ButtonSegment(
+                            value: 'TRANSFER',
+                            label: Text('Pindah'),
+                          ),
+                          ButtonSegment(
+                            value: 'SAVING_IN',
+                            label: Text('Tabung'),
+                          ),
+                        ],
+                        selected: {_txType},
+                        onSelectionChanged:
+                            (widget.billInstanceId != null || _isEditing)
+                                ? null
+                                : (selection) {
+                                    setState(() => _txType = selection.first);
+                                  },
+                      ),
+                      if (widget.billInstanceId == null && !_isEditing) ...[
+                        const SizedBox(width: 6),
+                        TextButton(
+                          onPressed: _recordNihilToday,
+                          child: const Text('Nihil'),
                         ),
                       ],
-                      selected: {_txType},
-                      onSelectionChanged: widget.billInstanceId != null
-                          ? null
-                          : (selection) {
-                              setState(() => _txType = selection.first);
-                            },
-                    ),
-                    if (widget.billInstanceId == null) ...[
-                      const SizedBox(width: 6),
-                      TextButton(
-                        onPressed: _recordNihilToday,
-                        child: const Text('Nihil'),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
               const SizedBox(height: 10),
               Center(
                 child: MoneyText(
@@ -520,6 +584,15 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
               ],
 
               const SizedBox(height: 10),
+              DateTimePickerField(
+                label: 'Tanggal & Jam Transaksi',
+                value: _occurredAt,
+                onChanged: (dt) {
+                  if (dt != null) setState(() => _occurredAt = dt);
+                },
+              ),
+
+              const SizedBox(height: 10),
               TextField(
                 controller: _noteController,
                 style: textTheme.bodyLarge,
@@ -612,9 +685,11 @@ class _QuickInputSheetState extends ConsumerState<QuickInputSheet> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(
-                    widget.billInstanceId != null
-                        ? 'Konfirmasi Bayar Tagihan'
-                        : 'Simpan Transaksi',
+                    _isEditing
+                        ? 'Simpan Perubahan'
+                        : (widget.billInstanceId != null
+                            ? 'Konfirmasi Bayar Tagihan'
+                            : 'Simpan Transaksi'),
                   ),
                 ),
               ),
